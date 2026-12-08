@@ -37,6 +37,10 @@
       invoke('set_dirty', { dirty: !!dirty }).catch(() => {})
     },
     getAppInfo: () => invoke('get_app_info'),
+    // body: a multipart/form-data buffer; the shell adds the app key and posts it.
+    sendFeedback: async (body, contentType) => {
+      await invoke('send_feedback', toBytes(body), { headers: { 'x-content-type': header(contentType) } })
+    },
     // Signing identities. The shell keeps the private keys; only display-safe
     // details come back.
     listIdentities: () => invoke('list_identities'),

@@ -26,6 +26,7 @@ A lightweight desktop PDF editor built with Tauri (Rust + the system WebView) â€
 - Reusable signature library (up to 20 saved signatures; entries can be deleted)
 - Light, dark, or system display mode (default follows the OS)
 - About dialog from the app name in the title bar
+- **Help â†’ Send Feedback**: send a message, screenshots and (optionally) system details and recent errors to the developer. The dialog shows exactly what will be sent, and nothing leaves your computer until you press Send. File names and document contents are never included
 - Undo/redo (up to 50 steps)
 - Prompt before discarding unsaved changes, including when closing the window
 - Keyboard shortcuts for common actions

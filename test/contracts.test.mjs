@@ -200,3 +200,29 @@ describe('print', () => {
     assert.match(engine, /if \(cancelled\) break/)
   })
 })
+
+describe('feedback', () => {
+  const rust = read('src-tauri/src/feedback.rs')
+  const js = read('src/feedback.js')
+
+  test('the shell forwards bodies at least as large as the renderer will send', () => {
+    const maxBody = Number(/MAX_BODY: usize = (\d+) \* 1024 \* 1024/.exec(rust)[1]) * 1024 * 1024
+    const maxAttachments = Number(/MAX_ATTACHMENT_BYTES = ([\d_]+)/.exec(js)[1].replaceAll('_', ''))
+    assert.ok(maxAttachments + 1_000_000 <= maxBody)
+  })
+
+  test('the app key is read from the build environment, never written into the source', () => {
+    assert.match(rust, /option_env!\("BASIC_PDF_FEEDBACK_KEY"\)/)
+    for (const file of ['src/feedback.js', 'src-tauri/src/bridge.js', 'src-tauri/src/lib.rs', 'src-tauri/src/feedback.rs', 'index.html']) {
+      assert.doesNotMatch(read(file), /bvfk_[a-f0-9]{16}/, file)
+    }
+  })
+
+  test('the CSP still allows no network access from the renderer', () => {
+    assert.match(read('index.html'), /connect-src 'self';/)
+  })
+
+  test('Help has a Send Feedback item', () => {
+    assert.match(read('src/menubar.js'), /id: 'feedback', label: 'Send Feedback…'/)
+  })
+})

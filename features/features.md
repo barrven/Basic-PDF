@@ -127,7 +127,7 @@ Not implemented in the current app; worth considering when exploring a new desig
 ## 12. Non-functional characteristics worth preserving
 
 - Runs as a desktop application (not just a viewer) with real filesystem read/write access to arbitrary local paths.
-- Works offline: opening, editing and saving need no network. The only network request is for the UI fonts (Google Fonts); without a connection the UI uses system fonts.
+- Works offline: opening, editing and saving need no network. The only automatic network request is for the UI fonts (Google Fonts); without a connection the UI uses system fonts. Help → Send Feedback sends only what the user reviews and confirms in that dialog.
 - Windows only today (NSIS installer, WebView2). No macOS or Linux build is configured.
 - Should perform acceptably on large multi-hundred-page PDFs (motivates lazy/virtualized rendering and incremental search rather than eager whole-document processing).
 - Two distinct concerns exist in the current design and probably should remain separable regardless of stack: (a) *rendering* pages to pixels for on-screen display + extracting text/positions for selection/search, and (b) *assembling/writing* the final output PDF (copying pages, applying rotation, drawing highlight boxes, flattening redacted pages to images, embedding signature images). A new implementation may unify these in one library/engine or keep them split — that tradeoff is one of the things worth evaluating.

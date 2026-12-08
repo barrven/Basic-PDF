@@ -25,6 +25,17 @@ These run `tauri dev` and `tauri build`. The Tauri CLI is a dev dependency (`@ta
 
 `npm run build` writes the NSIS installer to `src-tauri/target/release/bundle/nsis/` as `Basic PDF_<version>_x64-setup.exe` (about 3.4 MiB). The version comes from `tauri.conf.json`.
 
+### Feedback key
+
+Help → Send Feedback needs an app key from barrven.com (created in its admin portal under Feedback → App keys). Set it in the environment of the shell that runs `npm run build`; it is compiled into the shell and never stored in this repository:
+
+```powershell
+$env:BASIC_PDF_FEEDBACK_KEY = 'bvfk_...'
+npm run build
+```
+
+A build without it works normally, but its feedback dialog says it can't send. `BASIC_PDF_FEEDBACK_URL` points a build at another server for testing.
+
 Both commands first run `scripts/assemble-frontend.mjs`. After editing anything in `src/` or `index.html`, re-run the command so the assembled copy is refreshed. Under `npm start` the CLI serves that copy from a local dev server (normally `http://127.0.0.1:1430`) and rebuilds the shell when a file under `src-tauri/` changes; a built app serves it from `tauri.localhost`. The window's navigation guard in `src/lib.rs` allows exactly those two origins.
 
 ## Layout

@@ -136,6 +136,53 @@
         </div>
       </form>
     </div>
+    <div id="feedback-modal-backdrop" hidden>
+      <form id="feedback-modal" role="dialog" aria-modal="true" aria-labelledby="feedback-modal-title" autocomplete="off">
+        <div class="modal-header">
+          <h2 id="feedback-modal-title">Send feedback</h2>
+          <button type="button" class="modal-close" data-action="close-feedback-modal" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body feedback-form-body">
+          <label class="identity-field">Type
+            <select id="feedback-type">
+              <option value="bug">Something is wrong</option>
+              <option value="idea">An idea</option>
+              <option value="question">A question</option>
+              <option value="praise">Something I like</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label class="identity-field">Summary (optional)
+            <input id="feedback-summary" type="text" maxlength="200" />
+          </label>
+          <label class="identity-field">What happened, or what would you like to see?
+            <textarea id="feedback-message" rows="4" maxlength="10000" required></textarea>
+          </label>
+          <label class="identity-field">Steps to reproduce (optional)
+            <textarea id="feedback-steps" rows="3" maxlength="5000"></textarea>
+          </label>
+          <label class="identity-field">Your email, if you’d like a reply (optional)
+            <input id="feedback-email" type="email" maxlength="254" />
+          </label>
+          <label class="identity-field">Screenshots (optional, up to 5 PNG, JPEG or WebP images)
+            <input id="feedback-screenshots" type="file" accept="image/png,image/jpeg,image/webp" multiple />
+          </label>
+          <label class="feedback-check"><input id="feedback-include-system" type="checkbox" checked /> Include system information</label>
+          <label class="feedback-check"><input id="feedback-include-errors" type="checkbox" checked /> Include recent errors from this session</label>
+          <details>
+            <summary>What will be sent besides your message</summary>
+            <pre id="feedback-preview"></pre>
+            <p>No file names, file contents or page text are ever included. Feedback goes to barrven.com and screenshots are deleted after 90 days.</p>
+          </details>
+          <p id="feedback-status" hidden></p>
+          <div class="modal-row">
+            <div class="modal-spacer"></div>
+            <button type="button" class="btn-secondary" data-action="close-feedback-modal">Cancel</button>
+            <button type="submit" class="btn-primary" id="feedback-submit">Send</button>
+          </div>
+        </div>
+      </form>
+    </div>
     <div id="about-modal-backdrop" hidden>
       <div id="about-modal" role="dialog" aria-modal="true" aria-labelledby="about-name">
         <div class="modal-header">

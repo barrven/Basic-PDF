@@ -16,9 +16,10 @@ Node 26 or newer. Node 22's `mock.module` does not satisfy the named imports the
 | `state.test.mjs` | `src/state.js` | Every reducer action. Page-identity remapping of stamps / annotations / selection / focus on reorder, insert, delete. Undo/redo (what is and is not snapshotted, 50-step cap, redo cleared by a new edit). Dirty flag. Subscriber isolation. |
 | `units.test.mjs` | Pure helpers | Zoom stepping, find (`findHitsInItems`), highlight rect merging and overlap, find-vs-redaction filtering, markup coordinate mapping for all four rotations, form keys, the 20-entry signature library. |
 | `engine.test.mjs` | `src/pdf-engine.js` end to end | Drives `saveDocument()` / `closeFile()` / `loadFromBytes()` with a prepared state and inspects the PDF bytes handed to the shell. Page order, delete, duplicate, blank pages, inserted sources, rotation (including back to 0), highlight geometry per rotation, the redaction fallback (black boxes), markup, stamps, form filling (text, checkbox, radio, dropdown), AcroForm rebuild, the deleted-page leak through shared fields, the cryptographic-signature placeholder, dirty/close prompts, open-time detection. |
+| `feedback.test.mjs` | `src/feedback.js` | Path/email scrubbing, the 50-entry error log and its capture hooks, session and device description (counts only, no file names), payload fields, form and screenshot validation, the multipart body. |
 | `contracts.test.mjs` | Cross-file | Version identical in four places. Every `nativeAPI.*` call exists in the bridge; every bridge `invoke` is a registered Rust command; capability file is minimal; no `window.confirm`; the `/ByteRange` placeholder matches `signing.rs`; every library import is in `assemble-frontend.mjs` `COPIES`; every `getElementById` target exists; the CSP stays strict. |
 
-The Rust signing tests (`src-tauri/src/signing.rs`) cover CMS construction for P-256 and RSA identities, PFX import, DPAPI round-trip, patching a renderer-built PDF, and a missing placeholder.
+The Rust feedback tests (`src-tauri/src/feedback.rs`) cover the request checks, reply-to-message mapping and a round trip against a local server. The Rust signing tests (`src-tauri/src/signing.rs`) cover CMS construction for P-256 and RSA identities, PFX import, DPAPI round-trip, patching a renderer-built PDF, and a missing placeholder.
 
 ## How the harness works
 

@@ -9,6 +9,7 @@ import { initSearch, onSearchDocumentChanged } from './search.js'
 import { initOsFileOpen } from './pdf-engine.js'
 import { initTheme } from './theme.js'
 import { initAbout } from './about.js'
+import { initFeedback } from './feedback.js'
 import { initShortcutsHelp } from './shortcuts-help.js'
 import { initMenubar, updateMenubar } from './menubar.js'
 import { initMarkup } from './markup.js'
@@ -196,6 +197,7 @@ function syncDirtyToMain() {
 function init() {
   initTheme()
   initAbout()
+  initFeedback()
   initShortcutsHelp()
   initMenubar()
   initToolbar()
