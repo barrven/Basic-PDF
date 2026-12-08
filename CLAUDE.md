@@ -106,7 +106,8 @@ The renderer must not use `window.confirm`: `tauri-plugin-dialog` replaces it wi
 | `src/markup.js` | Markup tools from the ribbon: text, rectangle, ellipse, line, freehand. Highlight / Redact buttons leave any drawing tool and arm text-selection mode (applies to the next selection; Esc or a second click cancels). Pointer drawing, text editor, SVG `.markup-layer` per page, click-to-select |
 | `src/markup-save.js` | Draws markup annotations into the saved PDF (pdf-lib, rotation-aware) and onto redaction-flattened pages (canvas) |
 | `src/forms.js` | Fillable AcroForm widgets (text, checkbox, radio, dropdown, list): detection, DOM controls, edits into `appState.fieldValues`, values for redaction-flattened pages |
-| `src/form-actions.js` | Push-button actions (GoTo, Named, URI after a confirm, ResetForm) and `AFSimple_Calculate` recalculation. No PDF JavaScript engine: scripts are never run; Hide/Show/Submit buttons are unsupported and show a toast |
+| `src/form-actions.js` | Push-button actions (GoTo, Named, URI after a confirm, ResetForm) and `AFSimple_Calculate` recalculation. No PDF JavaScript engine: scripts are never run. Hide/Show buttons toggle field visibility for display only (not saved); Submit buttons are unsupported and show a toast |
+| `src/form-hide.js` | Reads Hide/Show and SubmitForm button actions from the file with pdf-lib, because pdf.js drops them; `readButtonActions()` and `rectKey()`. Structure only, nothing is executed |
 | `src/forms-save.js` | pdf-lib side of forms: write values into the source doc, strip widget `/P`, rebuild `/AcroForm` |
 | `src/pdf-signature.js` | `/Sig` placeholder + signature field for the shell to fill; detects already-signed PDFs |
 | `src/identities.js` | Signing identities UI (list, create self-signed, import PFX) and the per-stamp "also sign cryptographically" choice |
@@ -146,17 +147,23 @@ As-built notes (these features are implemented):
 - `features/feature-forms-plan.md` — AcroForm field filling (implemented; "As built" section first, original plan after)
 - `features/feature-digital-signature-guide.md` — cryptographic (CAdES) signatures signed in the Rust shell (implemented; "As built" section first, original guide after)
 
+Planning notes (not implemented):
+
+- `features/v3-plan.md` — recommendation for the v3 stack: keep Tauri and the JS UI, cross-platform gaps, and PDFium/qpdf as the next PDF core
+
 `todos.md` tracks the backlog; everything listed there is currently done.
 
 ### Tests
 
-`test/` holds the renderer regression suite (`npm test`). It uses Node's built-in runner and stubs the browser-only modules (`main.js`, `renderer.js`, `preview.js`, `signature.js`, pdf.js) via `mock.module`, so state, the save pipeline and the pure helpers run unmodified. Add a test whenever behaviour changes; when fixing a bug, add the failing test first.
+`test/` holds the renderer regression suite (`npm test`); `test/form.pdf` and `test/link-test.pdf` are sample files for checking forms and links by hand in `npm start`. It uses Node's built-in runner and stubs the browser-only modules (`main.js`, `renderer.js`, `preview.js`, `signature.js`, pdf.js) via `mock.module`, so state, the save pipeline and the pure helpers run unmodified. Add a test whenever behaviour changes; when fixing a bug, add the failing test first.
 
 | File | Covers |
 |------|--------|
 | `test/state.test.mjs` | Every reducer action, page-identity remapping, undo/redo, dirty flag |
 | `test/units.test.mjs` | Zoom, find hits, rect merging/overlap, find-vs-redaction, markup coordinate mapping, signature library |
 | `test/engine.test.mjs` | `saveDocument` / `closeFile` / `loadFromBytes` end to end: page assembly, rotation, highlights, redaction fallback, markup, stamps, forms, signature placeholder, unsaved prompts |
+| `test/form-actions.test.mjs` | Push-button actions, form calculation parsing, reset and Hide handling |
+| `test/form-hide.test.mjs` | Reading Hide/Show and Submit actions from PDF button widgets |
 | `test/feedback.test.mjs` | Error scrubbing and log, session/environment description (no file names), payload and multipart body, validation |
 | `test/contracts.test.mjs` | JS/Rust/HTML/build-script consistency: version in four places, `nativeAPI` vs bridge vs Rust commands, signing placeholder, `COPIES`, element ids, CSP |
 | `test/helpers/` | `mocks.mjs` (module stubs, `fake.pdfjs`, `installNativeAPI`), `pdf.mjs` (PDF fixtures and inspection) |

@@ -1,6 +1,6 @@
 # Basic PDF 3.1.2: change notes
 
-Covers the 11 commits on `dev` that are not yet in `master` (previous release: 3.1.0).
+Released in 3.1.2 (previous release: 3.1.0). Later changes are listed in the 3.1.3 section at the end.
 
 ## New
 
@@ -40,3 +40,9 @@ Covers the 11 commits on `dev` that are not yet in `master` (previous release: 3
 | `9cfbe38` | Print: fix single-page output and slow large documents |
 | `dfcd8b9` | Fix broken ellipsis in print progress label |
 | `7dba6fa` | Add Cancel button while preparing a document to print |
+
+## 3.1.3
+
+- **Security:** `serde_json` 1.0.154 → 1.0.157 (RUSTSEC-2026-0649 and -0650) and `pin-project-lite` 0.2.17 → 0.2.19 (yanked). The Security workflow's `rust` job passes again.
+- **Known audit warnings:** `glib` (unsound), `proc-macro-error` and `chrono` (unmaintained) still show as warnings. They come from Tauri's Linux GTK code, which this Windows-only app does not build, and clear when Tauri updates.
+- Housekeeping: `@tauri-apps/cli` 2.13.0, test fixture `link test.pdf` renamed `link-test.pdf`, `CLAUDE.md` brought up to date, stale `dist/` entry removed from `.gitignore`.
