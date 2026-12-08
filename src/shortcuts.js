@@ -6,6 +6,7 @@ import { textSelectionIsActive, textSelectionIsNonCollapsed, selectAllTextInActi
 import { openFindBar, closeFindBar, isFindBarOpen } from './search.js'
 import { closeThemePopover, isThemePopoverOpen } from './theme.js'
 import { closeAboutModal, isAboutModalOpen } from './about.js'
+import { closeFeedbackModal, isFeedbackModalOpen } from './feedback.js'
 import { closeShortcutsModal, isShortcutsModalOpen } from './shortcuts-help.js'
 import { closeMenu, isMenuOpen } from './menubar.js'
 import { getActiveTool, setTool } from './markup.js'
@@ -45,7 +46,7 @@ function isTypingTarget(el) {
 function modalIsOpen() {
   const m = document.getElementById('modal-backdrop')
   const e = document.getElementById('error-modal-backdrop')
-  return (m && !m.hidden) || (e && !e.hidden) || isAboutModalOpen() || isShortcutsModalOpen()
+  return (m && !m.hidden) || (e && !e.hidden) || isAboutModalOpen() || isShortcutsModalOpen() || isFeedbackModalOpen()
 }
 
 async function onKeyDown(e) {
@@ -148,6 +149,10 @@ async function onKeyDown(e) {
     }
     if (isShortcutsModalOpen()) {
       closeShortcutsModal()
+      return
+    }
+    if (isFeedbackModalOpen()) {
+      closeFeedbackModal()
       return
     }
     if (isAboutModalOpen()) {

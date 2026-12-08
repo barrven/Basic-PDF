@@ -4,6 +4,7 @@
 //!
 //! `bridge.js` maps `window.nativeAPI` onto the commands defined here.
 
+mod feedback;
 mod signing;
 
 use std::collections::HashMap;
@@ -288,7 +289,28 @@ fn get_app_info(app: AppHandle) -> HashMap<&'static str, String> {
         ("author", "barrven".to_string()),
         ("license", "MIT".to_string()),
         ("copyright", "© 2026 barrven".to_string()),
+        ("feedback", feedback::configured_key().is_some().to_string()),
     ])
+}
+
+/// Body: the multipart form built by the renderer. Header `x-content-type`:
+/// its percent-encoded Content-Type, with the boundary. The app key is added here, so it never
+/// reaches the renderer. See `feedback.rs`.
+#[tauri::command(async)]
+fn send_feedback(request: Request<'_>) -> CmdResult<()> {
+    let key = feedback::configured_key().ok_or("This build of Basic PDF can't send feedback.")?;
+    let encoded = request
+        .headers()
+        .get("x-content-type")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("missing x-content-type header")?;
+    let content_type = percent_encoding::percent_decode_str(encoded)
+        .decode_utf8()
+        .map_err(err)?;
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("send_feedback expects a raw byte body".into());
+    };
+    feedback::submit(feedback::endpoint(), key, &content_type, bytes)
 }
 
 /// Native Save / Don't save / Cancel prompt. The renderer cannot use
@@ -537,6 +559,7 @@ pub fn run() {
             store_set,
             set_dirty,
             get_app_info,
+            send_feedback,
             reveal_in_folder,
             open_url,
             prompt_unsaved,

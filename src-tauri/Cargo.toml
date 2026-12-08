@@ -31,6 +31,8 @@ spki = "0.8"
 pkcs8 = { version = "0.11", features = ["std"] }
 base64 = "0.22"
 p12-keystore = "0.4.1"
+# Feedback upload. native-tls = SChannel and the Windows certificate store; no C toolchain needed.
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
 getrandom = "0.4"
 
 [target.'cfg(windows)'.dependencies]
