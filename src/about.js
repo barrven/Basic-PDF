@@ -1,6 +1,6 @@
 const FALLBACK_INFO = {
   name: 'Basic PDF',
-  version: '3.1.2',
+  version: '3.1.3',
   description: 'A lightweight desktop PDF editor',
   author: 'barrven',
   license: 'MIT',

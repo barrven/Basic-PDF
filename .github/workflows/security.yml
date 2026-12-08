@@ -7,12 +7,14 @@ on:
   schedule:
     - cron: '0 8 * * 1'
 
-# rustsec/audit-check publishes its result as a GitHub check. The default
-# token can read the repo but cannot create that check, so the job fails
-# even when cargo audit finds no vulnerabilities.
+# rustsec/audit-check publishes its result as a GitHub check, and on
+# scheduled runs it opens an issue instead. The default token can read the
+# repo but cannot do either, so the job fails even when cargo audit finds
+# no vulnerabilities.
 permissions:
   contents: read
   checks: write
+  issues: write
 
 jobs:
   npm:
