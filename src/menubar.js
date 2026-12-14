@@ -3,6 +3,7 @@ import { openFile, save, saveAs, closeFile, printDocument } from './pdf-engine.j
 import { insertPdfFile, deleteSelectedPages, rotateSelected } from './toolbar.js'
 import { showSignatureModal } from './signature.js'
 import { openFindBar } from './search.js'
+import { recognizeText } from './ocr.js'
 import { openAboutModal } from './about.js'
 import { openFeedbackModal } from './feedback.js'
 import { openShortcutsModal } from './shortcuts-help.js'
@@ -68,6 +69,7 @@ const MENUS = [
       },
       { sep: true },
       { id: 'find', label: 'Find…', shortcut: 'Ctrl+F', run: () => openFindBar(), enabled: (c) => c.fileOpen && !c.busy },
+      { id: 'recognize-text', label: 'Recognize Text (OCR)', run: () => recognizeText(), enabled: (c) => c.fileOpen && !c.busy },
       { sep: true },
       { id: 'rotate-left', label: 'Rotate Page Left', shortcut: '[', run: () => rotateSelected(-90), enabled: (c) => c.fileOpen && !c.busy },
       { id: 'rotate-right', label: 'Rotate Page Right', shortcut: ']', run: () => rotateSelected(90), enabled: (c) => c.fileOpen && !c.busy },

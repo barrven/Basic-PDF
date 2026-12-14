@@ -159,6 +159,10 @@ export const appState = {
   formFields: {},
   // User edits to form fields: `${sourceId}:${fieldName}` -> value.
   fieldValues: {},
+  // Text recognized by OCR on image-only pages, per source page:
+  // `${sourceId}:${originalIndex}` -> pdf.js-shaped TextContent ({ items, styles }).
+  // Not part of undo history; cleared when a file is opened or closed.
+  ocrText: {},
   selectedPages: new Set(),
   focusedPage: 0,
   zoom: null,
@@ -228,6 +232,7 @@ export function dispatch(action) {
       appState.annotations = []
       appState.formFields = action.formFields || {}
       appState.fieldValues = {}
+      appState.ocrText = {}
       appState.selectedPages = action.pages.length > 0 ? new Set([0]) : new Set()
       appState.focusedPage = 0
       appState.dirty = false
@@ -248,6 +253,7 @@ export function dispatch(action) {
       appState.annotations = []
       appState.formFields = {}
       appState.fieldValues = {}
+      appState.ocrText = {}
       appState.selectedPages = new Set()
       appState.focusedPage = 0
       appState.dirty = false
@@ -432,6 +438,13 @@ export function dispatch(action) {
     case 'SET_FIELD_VALUE': {
       if (action.history) pushHistory()
       appState.fieldValues = { ...appState.fieldValues, [action.key]: action.value }
+      markEdited()
+      break
+    }
+    case 'SET_OCR_TEXT': {
+      // action.results: { [`${sourceId}:${originalIndex}`]: TextContent }
+      if (!action.results || !Object.keys(action.results).length) break
+      appState.ocrText = { ...appState.ocrText, ...action.results }
       markEdited()
       break
     }
