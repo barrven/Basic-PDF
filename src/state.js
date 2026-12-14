@@ -6,13 +6,98 @@ export function normalizeRotation(angle) {
   return (Math.round(wrapped / 90) * 90) % 360
 }
 
-export function createPageEntry({ sourceId = null, originalIndex, rotation = 0 } = {}) {
-  return {
+// width / height: the page's unrotated size in pt (pdf.js viewport at scale 1,
+// rotation 0). Needed to carry overlays along when the page is rotated; entries
+// without it keep their overlays where they are.
+export function createPageEntry({ sourceId = null, originalIndex, rotation = 0, width, height } = {}) {
+  const entry = {
     id: crypto.randomUUID(),
     sourceId,
     originalIndex,
     rotation: normalizeRotation(rotation),
   }
+  if (width > 0 && height > 0) {
+    entry.width = width
+    entry.height = height
+  }
+  return entry
+}
+
+// Unrotated size of a pdf.js page, for createPageEntry(). Same space as the
+// preview's viewport, so overlay coordinates and this size agree.
+export function unrotatedPageSize(pdfjsPage) {
+  try {
+    const vp = pdfjsPage?.getViewport?.({ scale: 1, rotation: 0 })
+    if (vp && vp.width > 0 && vp.height > 0) return { width: vp.width, height: vp.height }
+  } catch {}
+  return {}
+}
+
+// Stamps, highlights, redactions and markup are stored in the page's visual
+// (rotated) top-left space. When a page turns, map them into the new visual
+// space so they stay on the same content. W x H is the visual size before the
+// turn; delta is clockwise.
+function rotatePoint(x, y, delta, W, H) {
+  if (delta === 90) return { x: H - y, y: x }
+  if (delta === 180) return { x: W - x, y: H - y }
+  if (delta === 270) return { x: y, y: W - x }
+  return { x, y }
+}
+
+function rotateBox(r, delta, W, H) {
+  const a = rotatePoint(r.x, r.y, delta, W, H)
+  const b = rotatePoint(r.x + r.width, r.y + r.height, delta, W, H)
+  return {
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    width: Math.abs(b.x - a.x),
+    height: Math.abs(b.y - a.y),
+  }
+}
+
+// Images and text stay upright: keep the size and move the centre.
+function rotateUpright(item, delta, W, H) {
+  const c = rotatePoint(item.x + item.width / 2, item.y + item.height / 2, delta, W, H)
+  return { ...item, x: c.x - item.width / 2, y: c.y - item.height / 2 }
+}
+
+function rotateOverlay(item, delta, W, H) {
+  if (Array.isArray(item.rects)) {
+    return { ...item, rects: item.rects.map((r) => rotateBox(r, delta, W, H)) }
+  }
+  switch (item.type) {
+    case 'rect':
+    case 'ellipse':
+      return { ...item, ...rotateBox(item, delta, W, H) }
+    case 'line': {
+      const p1 = rotatePoint(item.x1, item.y1, delta, W, H)
+      const p2 = rotatePoint(item.x2, item.y2, delta, W, H)
+      return { ...item, x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y }
+    }
+    case 'draw':
+      return { ...item, points: (item.points || []).map((p) => rotatePoint(p.x, p.y, delta, W, H)) }
+    default:
+      // Stamps (no type) and text boxes.
+      if (item.width != null && item.height != null) return rotateUpright(item, delta, W, H)
+      return item
+  }
+}
+
+// items are already remapped to indices in newPages.
+function rotateOverlaysWithPages(oldPages, newPages, items) {
+  if (!items.length) return items
+  const oldById = new Map(oldPages.map((p) => [p.id, p]))
+  return items.map((item) => {
+    const page = newPages[item.pageIndex]
+    const before = page && oldById.get(page.id)
+    if (!before || !(before.width > 0 && before.height > 0)) return item
+    const delta = normalizeRotation((page.rotation || 0) - (before.rotation || 0))
+    if (!delta) return item
+    const quarter = normalizeRotation(before.rotation) % 180 !== 0
+    const W = quarter ? before.height : before.width
+    const H = quarter ? before.width : before.height
+    return rotateOverlay(item, delta, W, H)
+  })
 }
 
 function remapPageIndexed(oldPages, newPages, items) {
@@ -78,6 +163,9 @@ export const appState = {
   focusedPage: 0,
   zoom: null,
   dirty: false,
+  // Bumped by every document edit. A save compares it before and after the
+  // write, so an edit made while the file was being written stays unsaved.
+  editRevision: 0,
   placementSig: null,
   selectedSig: null,
   selectedAnnotation: null,
@@ -114,6 +202,11 @@ function snapshot() {
     annotations: appState.annotations,
     fieldValues: appState.fieldValues,
   })
+}
+
+function markEdited() {
+  appState.dirty = true
+  appState.editRevision++
 }
 
 function pushHistory() {
@@ -213,14 +306,16 @@ export function dispatch(action) {
       if (appState.selectedAnnotation && !appState.annotations.some((a) => a.id === appState.selectedAnnotation)) {
         appState.selectedAnnotation = null
       }
-      appState.dirty = true
+      markEdited()
       break
     }
     case 'SET_PAGE_ORDER': {
       pushHistory()
       const oldPages = appState.pages
-      appState.signatures = remapPageIndexed(oldPages, action.pages, appState.signatures)
-      appState.annotations = remapPageIndexed(oldPages, action.pages, appState.annotations)
+      appState.signatures = rotateOverlaysWithPages(oldPages, action.pages,
+        remapPageIndexed(oldPages, action.pages, appState.signatures))
+      appState.annotations = rotateOverlaysWithPages(oldPages, action.pages,
+        remapPageIndexed(oldPages, action.pages, appState.annotations))
       appState.selectedPages = remapSelection(oldPages, action.pages, appState.selectedPages)
       appState.focusedPage = remapFocusedPage(oldPages, action.pages, appState.focusedPage)
       appState.pages = action.pages
@@ -230,29 +325,32 @@ export function dispatch(action) {
       if (appState.selectedAnnotation && !appState.annotations.some((a) => a.id === appState.selectedAnnotation)) {
         appState.selectedAnnotation = null
       }
-      appState.dirty = true
+      markEdited()
       break
     }
     case 'SET_ROTATION': {
       pushHistory()
       const indices = new Set(action.indices)
+      const oldPages = appState.pages
       appState.pages = appState.pages.map((p, i) =>
         indices.has(i) ? { ...p, rotation: action.rotation } : p
       )
-      appState.dirty = true
+      appState.signatures = rotateOverlaysWithPages(oldPages, appState.pages, appState.signatures)
+      appState.annotations = rotateOverlaysWithPages(oldPages, appState.pages, appState.annotations)
+      markEdited()
       break
     }
     case 'ADD_SIGNATURE': {
       pushHistory()
       appState.signatures = [...appState.signatures, action.signature]
-      appState.dirty = true
+      markEdited()
       break
     }
     case 'MOVE_SIGNATURE': {
       appState.signatures = appState.signatures.map((s) =>
         s.id === action.id ? { ...s, x: action.x, y: action.y } : s
       )
-      appState.dirty = true
+      markEdited()
       break
     }
     case 'RESIZE_SIGNATURE': {
@@ -261,7 +359,7 @@ export function dispatch(action) {
           ? { ...s, x: action.x, y: action.y, width: action.width, height: action.height }
           : s
       )
-      appState.dirty = true
+      markEdited()
       break
     }
     case 'COMMIT_SIGNATURE_TRANSFORM': {
@@ -277,7 +375,7 @@ export function dispatch(action) {
       pushHistory()
       appState.signatures = appState.signatures.filter((s) => s.id !== action.id)
       if (appState.selectedSig === action.id) appState.selectedSig = null
-      appState.dirty = true
+      markEdited()
       break
     }
     case 'SET_SELECTED_PAGES': {
@@ -308,14 +406,14 @@ export function dispatch(action) {
     case 'ADD_ANNOTATION': {
       pushHistory()
       appState.annotations = [...appState.annotations, action.annotation]
-      appState.dirty = true
+      markEdited()
       break
     }
     case 'DELETE_ANNOTATION': {
       pushHistory()
       appState.annotations = appState.annotations.filter((a) => a.id !== action.id)
       if (appState.selectedAnnotation === action.id) appState.selectedAnnotation = null
-      appState.dirty = true
+      markEdited()
       break
     }
     case 'DELETE_ANNOTATIONS': {
@@ -323,7 +421,7 @@ export function dispatch(action) {
       const ids = new Set(action.ids || [])
       appState.annotations = appState.annotations.filter((a) => !ids.has(a.id))
       if (ids.has(appState.selectedAnnotation)) appState.selectedAnnotation = null
-      appState.dirty = true
+      markEdited()
       break
     }
     case 'SET_SELECTED_ANNOTATION': {
@@ -334,7 +432,7 @@ export function dispatch(action) {
     case 'SET_FIELD_VALUE': {
       if (action.history) pushHistory()
       appState.fieldValues = { ...appState.fieldValues, [action.key]: action.value }
-      appState.dirty = true
+      markEdited()
       break
     }
     case 'SET_FILE_PATH': {
@@ -356,7 +454,7 @@ export function dispatch(action) {
       }
       appState.selectedSig = null
       appState.selectedAnnotation = null
-      appState.dirty = true
+      markEdited()
       break
     }
     case 'REDO': {
@@ -373,7 +471,7 @@ export function dispatch(action) {
       }
       appState.selectedSig = null
       appState.selectedAnnotation = null
-      appState.dirty = true
+      markEdited()
       break
     }
     default:

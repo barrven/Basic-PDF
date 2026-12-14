@@ -318,6 +318,8 @@ function applyContextChoice(choice, idx) {
         sourceId: src.sourceId,
         originalIndex: src.originalIndex,
         rotation: src.rotation,
+        width: src.width,
+        height: src.height,
       }))
       dispatch({ type: 'SET_PAGE_ORDER', pages: newPages })
       dispatch({ type: 'SET_FOCUSED_PAGE', page: idx + 1 })
@@ -325,7 +327,7 @@ function applyContextChoice(choice, idx) {
     }
     case 'Insert blank page after': {
       const newPages = [...appState.pages]
-      newPages.splice(idx + 1, 0, createPageEntry({ sourceId: null, originalIndex: -1, rotation: 0 }))
+      newPages.splice(idx + 1, 0, createPageEntry({ sourceId: null, originalIndex: -1, rotation: 0, ...PAGE_SIZE_A4 }))
       dispatch({ type: 'SET_PAGE_ORDER', pages: newPages })
       dispatch({ type: 'SET_FOCUSED_PAGE', page: idx + 1 })
       break

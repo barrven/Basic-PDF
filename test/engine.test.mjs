@@ -24,7 +24,7 @@ const entry = (originalIndex, rotation = 0, sourceId = PRIMARY_SOURCE_ID) => ({
 // Opens `bytes` as the primary file with one entry per source page.
 async function openBytes(bytes, { rotations = [], formFields } = {}) {
   const doc = await load(bytes)
-  const pages = doc.getPages().map((p, i) => entry(i, rotations[i] ?? p.getRotation().angle))
+  const pages = doc.getPages().map((p, i) => ({ ...entry(i, rotations[i] ?? p.getRotation().angle), ...p.getSize() }))
   dispatch({ type: 'CLOSE_FILE' })
   dispatch({ type: 'OPEN_FILE', path: 'C:\\in.pdf', bytes, pages, formFields })
 }
@@ -141,13 +141,37 @@ describe('highlights, redactions and markup', () => {
     }
   })
 
-  test('a page with a redaction never keeps its original content, even if flattening fails', async () => {
+  test('a highlight stays on the same text after its page is rotated', async () => {
+    // Before: visual rect (10, 20, 100x12) on an upright 300x400 page covers
+    // media-box x 10..110, y 368..380.
+    await openBytes(await makePdf({ pages: 1 }))
+    dispatch({ type: 'ADD_ANNOTATION', annotation: { id: 'h', type: 'highlight', pageIndex: 0, color: '#ffe566', rects: [rect(10, 20, 100, 12)] } })
+    dispatch({ type: 'SET_PAGE_ORDER', pages: [{ ...appState.pages[0], rotation: 90 }] })
+    const content = pageContent((await load(await saveAndLoad())).getPage(0))
+    // After the turn the box is 12x100 and drawn rotated 90 from (110, 368):
+    // still x 10..110, y 368..380.
+    assert.match(content, /1 0 0 1 110 368 cm/)
+    assert.match(content, /0 100 l\n12 100 l\n12 0 l/)
+  })
+
+  test('if flattening fails, the redaction falls back to black boxes and the user is warned', async () => {
     await openBytes(await makePdf({ pages: 2 }))
     dispatch({ type: 'ADD_ANNOTATION', annotation: { id: 'r', type: 'redact', pageIndex: 0, color: '#000', rects: [rect(10, 10, 100, 12)] } })
-    const out = await saveAndLoad()
+    resetCalls()
+    await engine.saveDocument('C:\\in.pdf')
+    const out = calls.saved[0].bytes
     // No pdf.js in the test, so the flatten throws and the code falls back to
     // opaque black boxes drawn over the copied page. The black fill must be there.
     assert.match(pageContent((await load(out)).getPage(0)), /0 0 0 rg/)
+    // The text under the box is still in the file, so this is not a plain
+    // "Saved": the user gets a modal naming the page.
+    assert.equal(calls.errors.length, 1)
+    assert.match(calls.errors[0], /redaction on page 1 could not be fully applied/)
+    assert.doesNotMatch(calls.toasts.join(), /Saved ✓/)
+  })
+
+  test('the fallback warning lists every affected page', () => {
+    assert.match(engine.redactionFallbackMessage([1, 3]), /redaction on pages 1, 3 could not/)
   })
 
   test('markup is drawn into the saved page', async () => {
@@ -350,6 +374,39 @@ describe('save bookkeeping', () => {
     assert.match(calls.errors[0], /disk full/)
   })
 
+  test('an edit made while the file is being written stays unsaved', async () => {
+    // Plain saves run without the loading overlay, so the user can keep
+    // editing while the shell writes. That edit is not in the file on disk.
+    nativeAPI.saveFile = async () => {
+      dispatch({ type: 'ADD_ANNOTATION', annotation: { id: 'late', type: 'highlight', pageIndex: 0, color: '#ffe566', rects: [rect(1, 1, 5, 5)] } })
+    }
+    await openBytes(await makePdf({ pages: 1 }))
+    dispatch({ type: 'SET_ROTATION', indices: [0], rotation: 90 })
+    await engine.saveDocument('C:\\in.pdf')
+    assert.deepEqual(calls.errors, [])
+    assert.equal(appState.dirty, true, 'the late edit must still prompt on close')
+  })
+
+  test('the same holds for Save As', async () => {
+    nativeAPI.saveFileAs = async () => {
+      dispatch({ type: 'SET_ROTATION', indices: [0], rotation: 180 })
+      return 'C:\\new.pdf'
+    }
+    await openBytes(await makePdf({ pages: 1 }))
+    dispatch({ type: 'SET_ROTATION', indices: [0], rotation: 90 })
+    await engine.saveAs()
+    assert.equal(appState.filePath, 'C:\\new.pdf')
+    assert.equal(appState.dirty, true)
+  })
+
+  test('Save As with no edits during the write leaves the file clean', async () => {
+    nativeAPI.saveFileAs = async () => 'C:\\new.pdf'
+    await openBytes(await makePdf({ pages: 1 }))
+    dispatch({ type: 'SET_ROTATION', indices: [0], rotation: 90 })
+    await engine.saveAs()
+    assert.equal(appState.dirty, false)
+  })
+
   test('saving with no file open does nothing', async () => {
     dispatch({ type: 'CLOSE_FILE' })
     await engine.saveDocument('C:\\x.pdf')
@@ -416,7 +473,10 @@ describe('closing a file', () => {
 describe('opening', () => {
   const pdfjsFor = (rotates, fieldObjects = null, isPureXfa = false) => ({
     numPages: rotates.length,
-    getPage: async (n) => ({ rotate: rotates[n - 1] }),
+    getPage: async (n) => ({
+      rotate: rotates[n - 1],
+      getViewport: ({ rotation }) => (rotation % 180 ? { width: 400, height: 300 } : { width: 300, height: 400 }),
+    }),
     getFieldObjects: async () => fieldObjects,
     isPureXfa,
   })
@@ -428,6 +488,8 @@ describe('opening', () => {
     assert.deepEqual(appState.pages.map((p) => [p.originalIndex, p.rotation, p.sourceId]), [
       [0, 0, 'primary'], [1, 90, 'primary'], [2, 270, 'primary'],
     ])
+    // Unrotated size, so rotating a page later can carry its overlays along.
+    assert.deepEqual(appState.pages.map((p) => [p.width, p.height]), [[300, 400], [300, 400], [300, 400]])
     assert.equal(appState.filePath, 'C:\\a.pdf')
     assert.equal(appState.dirty, false)
   })
