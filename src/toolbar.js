@@ -1,4 +1,4 @@
-import { appState, dispatch, createPageEntry, normalizeRotation } from './state.js'
+import { appState, dispatch, createPageEntry, normalizeRotation, unrotatedPageSize } from './state.js'
 import { withDocumentLoading } from './main.js'
 import { addPdfSource } from './renderer.js'
 import { showSignatureModal, toggleSigPopover } from './signature.js'
@@ -221,20 +221,26 @@ async function insertPdfFromOpenResult(result) {
   // across sources at save time, so we avoid re-encoding the primary bytes
   // on every insert.
   const sourceId = `inserted-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  await addPdfSource(sourceId, result.buffer)
+  const insertedPdfJs = await addPdfSource(sourceId, result.buffer)
 
   const forms = await detectForms(sourceId)
   if (forms.xfa) showToast("The inserted PDF has an XFA form, which isn't supported. Its fields can't be filled.", 4500)
 
   const insertAt = appState.focusedPage + 1
-  const insertedEntries = Array.from({ length: insertCount }, (_, i) => {
+  const insertedEntries = []
+  for (let i = 0; i < insertCount; i++) {
     const angle = insertedDoc.getPage(i).getRotation().angle
-    return createPageEntry({
+    let size = {}
+    try {
+      size = unrotatedPageSize(await insertedPdfJs?.getPage(i + 1))
+    } catch {}
+    insertedEntries.push(createPageEntry({
       sourceId,
       originalIndex: i,
       rotation: normalizeRotation(angle),
-    })
-  })
+      ...size,
+    }))
+  }
   const newPages = [
     ...appState.pages.slice(0, insertAt),
     ...insertedEntries,

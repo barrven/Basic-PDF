@@ -3,7 +3,7 @@ import {
   pushGraphicsState, popGraphicsState, beginText, endText, setTextRenderingMode,
   setFontAndSize, setTextMatrix, showText,
 } from '../node_modules/pdf-lib/dist/pdf-lib.esm.js'
-import { appState, dispatch, PRIMARY_SOURCE_ID, createPageEntry, normalizeRotation } from './state.js'
+import { appState, dispatch, PRIMARY_SOURCE_ID, createPageEntry, normalizeRotation, unrotatedPageSize } from './state.js'
 import { setPrimarySource, clearPdfSources, openIsolatedPdf } from './renderer.js'
 import { showToast, showErrorModal, showNotice, hideNotice, withDocumentLoading } from './main.js'
 import { addSignaturePlaceholder, documentHasSignature, SIGNED_SAVE_OPTIONS } from './pdf-signature.js'
@@ -93,6 +93,7 @@ export async function loadFromBytes(filePath, bytes) {
         sourceId: PRIMARY_SOURCE_ID,
         originalIndex: i,
         rotation: page.rotate,
+        ...unrotatedPageSize(page),
       }))
     }
     const forms = await detectForms(PRIMARY_SOURCE_ID)
@@ -365,12 +366,15 @@ async function addInvisibleText(newDoc, pageToAdd, runs, pageHeight, fontHolder)
 }
 
 let lastFormFailures = 0
+// 1-based page numbers whose redaction could not be burned in on the last build.
+let lastUnflattenedRedactions = []
 
 async function buildOutputDoc() {
   const newDoc = await PDFDocument.create()
   const srcDocs = new Map() // sourceId -> pdf-lib PDFDocument
   const rasterDocs = new Map() // sourceId -> isolated pdf.js PDFDocumentProxy
   const flattened = new Set()
+  const unflattened = []
   let formFailures = 0
   let markupFont = null
   const textFont = {}
@@ -424,6 +428,7 @@ async function buildOutputDoc() {
           continue
         } catch (err) {
           console.error('redaction flatten failed, drawing opaque boxes', err)
+          unflattened.push(pageIndex + 1)
         }
       }
 
@@ -459,6 +464,7 @@ async function buildOutputDoc() {
 
     if (Object.keys(appState.formFields).length) rebuildAcroForm(newDoc)
     lastFormFailures = formFailures
+    lastUnflattenedRedactions = unflattened
 
     for (const sig of appState.signatures) {
       if (sig.pageIndex < 0 || sig.pageIndex >= appState.pages.length) continue
@@ -495,19 +501,45 @@ async function buildOutputBytes() {
   return window.nativeAPI.signPdf(unsigned, sig.identityId)
 }
 
+// Clear the dirty flag only if nothing was edited since the bytes were built;
+// a later edit is not in the file and must still prompt on close.
+function markSavedAt(revision) {
+  if (appState.editRevision === revision) dispatch({ type: 'SET_DIRTY', dirty: false })
+}
+
+// The fallback for a failed flatten only draws black boxes over the copied
+// page, so the text under them is still in the file. That must not pass as a
+// normal save: say so in a modal the user has to dismiss.
+export function redactionFallbackMessage(pageNumbers) {
+  const list = pageNumbers.join(', ')
+  const which = pageNumbers.length === 1 ? `page ${list}` : `pages ${list}`
+  return `Saved, but the redaction on ${which} could not be fully applied. ` +
+    'Black boxes cover the text, but the text under them can still be copied or extracted from the file. ' +
+    'Do not share this file. Try saving again, or remove and redo the redaction.'
+}
+
+function reportSaved() {
+  if (lastUnflattenedRedactions.length) {
+    showErrorModal(redactionFallbackMessage(lastUnflattenedRedactions))
+    return
+  }
+  showToast(
+    lastFormFailures ? `Saved, but ${lastFormFailures} form field(s) could not be written.` : 'Saved ✓',
+    lastFormFailures ? 4500 : 2000,
+  )
+}
+
 export async function saveDocument(targetPath) {
   if (!appState.filePath) return
   try {
+    const revision = appState.editRevision
     const bytes = await buildOutputBytes()
     await window.nativeAPI.saveFile(targetPath, bytes)
     if (targetPath !== appState.filePath) {
       dispatch({ type: 'SET_FILE_PATH', path: targetPath })
     }
-    dispatch({ type: 'SET_DIRTY', dirty: false })
-    showToast(
-      lastFormFailures ? `Saved, but ${lastFormFailures} form field(s) could not be written.` : 'Saved ✓',
-      lastFormFailures ? 4500 : 2000,
-    )
+    markSavedAt(revision)
+    reportSaved()
   } catch (err) {
     console.error(err)
     showErrorModal('Save failed: ' + (err && err.message ? err.message : String(err)))
@@ -537,6 +569,7 @@ export async function closeFile() {
 export async function saveAs() {
   if (!appState.filePath) return
   try {
+    const revision = appState.editRevision
     const bytes = hasRedactions() || pendingDigitalSignature()
       ? await withDocumentLoading(buildOutputBytes, 'Saving…')
       : await buildOutputBytes()
@@ -544,8 +577,8 @@ export async function saveAs() {
     const newPath = await window.nativeAPI.saveFileAs(bytes, defaultName)
     if (!newPath) return
     dispatch({ type: 'SET_FILE_PATH', path: newPath })
-    dispatch({ type: 'SET_DIRTY', dirty: false })
-    showToast('Saved ✓', 2000)
+    markSavedAt(revision)
+    reportSaved()
   } catch (err) {
     console.error(err)
     showErrorModal('Save failed: ' + (err && err.message ? err.message : String(err)))

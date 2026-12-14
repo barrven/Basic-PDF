@@ -86,6 +86,15 @@ describe('dirty flag', () => {
       assert.equal(appState.dirty, true, action.type)
     }
   })
+  test('every document edit bumps the edit revision; view changes do not', () => {
+    const r0 = appState.editRevision
+    dispatch({ type: 'ADD_SIGNATURE', signature: sig('s', 0) })
+    dispatch({ type: 'MOVE_SIGNATURE', id: 's', x: 5, y: 5 })
+    assert.equal(appState.editRevision, r0 + 2)
+    dispatch({ type: 'SET_ZOOM', zoom: 150 })
+    dispatch({ type: 'SET_DIRTY', dirty: false })
+    assert.equal(appState.editRevision, r0 + 2)
+  })
   test('is not set by view changes', () => {
     dispatch({ type: 'SET_ZOOM', zoom: 125 })
     dispatch({ type: 'SET_FOCUSED_PAGE', page: 2 })
@@ -159,6 +168,104 @@ describe('rotation', () => {
   test('SET_ROTATION sets an absolute angle on the chosen pages only', () => {
     dispatch({ type: 'SET_ROTATION', indices: [0, 2], rotation: 270 })
     assert.deepEqual(appState.pages.map((p) => p.rotation), [270, 0, 270])
+  })
+
+})
+
+// Overlays are stored in the page's visual (rotated) space, so turning the page
+// must carry them with the content; otherwise a redaction box ends up over
+// different text, or off the page.
+describe('rotation carries overlays with the page', () => {
+  // Unrotated 200 x 100 pt pages.
+  function openSized(rotation = 0) {
+    dispatch({ type: 'CLOSE_FILE' })
+    const pages = [0, 1].map((i) => ({ id: `q${i}`, sourceId: PRIMARY_SOURCE_ID, originalIndex: i, rotation, width: 200, height: 100 }))
+    dispatch({ type: 'OPEN_FILE', path: 'C:\\x.pdf', bytes: new Uint8Array(1), pages })
+  }
+  const rotate = (delta, index = 0) =>
+    dispatch({
+      type: 'SET_PAGE_ORDER',
+      pages: appState.pages.map((p, i) => (i === index ? { ...p, rotation: normalizeRotation(p.rotation + delta) } : p)),
+    })
+  const redact = (pageIndex = 0) => ({ id: 'r', type: 'redact', pageIndex, rects: [{ x: 10, y: 20, width: 30, height: 5 }], color: '#000' })
+
+  test('rotating right turns a redaction box with the text under it', () => {
+    openSized()
+    dispatch({ type: 'ADD_ANNOTATION', annotation: redact() })
+    rotate(90)
+    assert.deepEqual(appState.annotations[0].rects, [{ x: 75, y: 10, width: 5, height: 30 }])
+  })
+
+  test('rotating left and 180 map the box too', () => {
+    openSized()
+    dispatch({ type: 'ADD_ANNOTATION', annotation: redact() })
+    rotate(-90)
+    assert.deepEqual(appState.annotations[0].rects, [{ x: 20, y: 160, width: 5, height: 30 }])
+    openSized()
+    dispatch({ type: 'ADD_ANNOTATION', annotation: redact() })
+    dispatch({ type: 'SET_ROTATION', indices: [0], rotation: 180 })
+    assert.deepEqual(appState.annotations[0].rects, [{ x: 160, y: 75, width: 30, height: 5 }])
+  })
+
+  test('a page that starts rotated uses its visual size', () => {
+    openSized(90) // visual 100 x 200
+    dispatch({ type: 'ADD_ANNOTATION', annotation: redact() })
+    rotate(90) // 90 -> 180
+    assert.deepEqual(appState.annotations[0].rects, [{ x: 175, y: 10, width: 5, height: 30 }])
+  })
+
+  test('right then left is a round trip', () => {
+    openSized()
+    dispatch({ type: 'ADD_ANNOTATION', annotation: redact() })
+    rotate(90)
+    rotate(-90)
+    assert.deepEqual(appState.annotations[0].rects, redact().rects)
+  })
+
+  test('stamps and text keep their size and move with their centre', () => {
+    openSized()
+    dispatch({ type: 'ADD_SIGNATURE', signature: { ...sig('s', 0), x: 10, y: 20, width: 30, height: 10 } })
+    dispatch({ type: 'ADD_ANNOTATION', annotation: { id: 't', type: 'text', pageIndex: 0, x: 10, y: 20, width: 30, height: 10, text: 'hi', fontSize: 14, color: '#000' } })
+    rotate(90)
+    const s = appState.signatures[0]
+    assert.deepEqual([s.x, s.y, s.width, s.height], [60, 20, 30, 10])
+    const t = appState.annotations[0]
+    assert.deepEqual([t.x, t.y, t.width, t.height], [60, 20, 30, 10])
+  })
+
+  test('shapes, lines and freehand turn with the page', () => {
+    openSized()
+    dispatch({ type: 'ADD_ANNOTATION', annotation: { id: 'b', type: 'rect', pageIndex: 0, x: 10, y: 20, width: 30, height: 5, color: '#f00', strokeWidth: 2 } })
+    dispatch({ type: 'ADD_ANNOTATION', annotation: { id: 'l', type: 'line', pageIndex: 0, x1: 0, y1: 0, x2: 10, y2: 20, color: '#f00', strokeWidth: 2 } })
+    dispatch({ type: 'ADD_ANNOTATION', annotation: { id: 'd', type: 'draw', pageIndex: 0, points: [{ x: 0, y: 0 }, { x: 10, y: 20 }], color: '#f00', strokeWidth: 2 } })
+    rotate(90)
+    const [b, l, d] = appState.annotations
+    assert.deepEqual([b.x, b.y, b.width, b.height], [75, 10, 5, 30])
+    assert.deepEqual([l.x1, l.y1, l.x2, l.y2], [100, 0, 80, 10])
+    assert.deepEqual(d.points, [{ x: 100, y: 0 }, { x: 80, y: 10 }])
+  })
+
+  test('only the rotated page moves, and undo puts it back', () => {
+    openSized()
+    dispatch({ type: 'ADD_ANNOTATION', annotation: redact(1) })
+    rotate(90, 0)
+    assert.deepEqual(appState.annotations[0].rects, redact().rects)
+    rotate(90, 1)
+    dispatch({ type: 'UNDO' })
+    assert.deepEqual(appState.annotations[0].rects, redact().rects)
+  })
+
+  test('reordering without rotating leaves coordinates alone', () => {
+    openSized()
+    dispatch({ type: 'ADD_ANNOTATION', annotation: redact(0) })
+    dispatch({ type: 'SET_PAGE_ORDER', pages: [appState.pages[1], appState.pages[0]] })
+    assert.deepEqual(appState.annotations[0].rects, redact().rects)
+  })
+
+  test('createPageEntry keeps the page size', () => {
+    const e = createPageEntry({ sourceId: 'x', originalIndex: 0, rotation: 0, width: 612, height: 792 })
+    assert.equal(e.width, 612)
+    assert.equal(e.height, 792)
   })
 })
 
