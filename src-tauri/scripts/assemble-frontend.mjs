@@ -23,6 +23,11 @@ const COPIES = [
   'node_modules/pdfjs-dist/cmaps',
   'node_modules/pdfjs-dist/standard_fonts',
   'node_modules/pdf-lib/dist/pdf-lib.esm.js',
+  // OCR (src/ocr.js): engine, worker, the SIMD LSTM core, and the English model.
+  'node_modules/tesseract.js/dist/tesseract.esm.min.js',
+  'node_modules/tesseract.js/dist/worker.min.js',
+  'node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
+  'node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
 ]
 
 const VENDOR_DIR = 'vendor'

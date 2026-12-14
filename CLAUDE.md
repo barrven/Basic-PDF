@@ -47,7 +47,7 @@ Hardening: the renderer has no Node or filesystem access, only the commands abov
 
 **Bridge** (`src-tauri/src/bridge.js`) is injected as an initialization script before any page script. It defines `window.nativeAPI` (`openFile`, `openFileBytes`, `saveFile`, `saveFileAs`, `showContextMenu`, `getStoreValue`, `setStoreValue`, `setDirty`, `getAppInfo`, `getTheme`, `setTheme`, `onThemeUpdated`, `onOpenPath`, `revealInFolder`, `openExternal`, `closeWindow`, `promptUnsaved`, `confirm`, `listIdentities`, `importIdentity`, `generateSelfSignedIdentity`, `removeIdentity`, `signPdf`) on top of Tauri's `invoke`, which is the renderer's only route to the OS. It also builds the caption buttons inside `#window-controls-spacer` and handles title-bar drag and double-click-to-maximize, because the window is frameless.
 
-**Frontend assembly** (`src-tauri/scripts/assemble-frontend.mjs`) runs before `tauri dev` and `tauri build`. It copies `index.html`, `icon.png`, `src/`, and only the needed pdf.js / pdf-lib files into `src-tauri/frontend-dist/` (git-ignored), rewrites `../node_modules/` to `../vendor/` in the copied JS, and widens the copied CSP's `connect-src` for Tauri IPC. The sources are never modified. `tauri dev` serves that folder from a local dev server (normally `http://127.0.0.1:1430`), and a built app serves it from `tauri.localhost`. Edits to `src/` or `index.html` only reach the app after `npm start` is re-run; edits under `src-tauri/` rebuild and relaunch automatically while `npm start` is running. If the renderer imports a new library file, add it to `COPIES` in that script.
+**Frontend assembly** (`src-tauri/scripts/assemble-frontend.mjs`) runs before `tauri dev` and `tauri build`. It copies `index.html`, `icon.png`, `src/`, and only the needed pdf.js / pdf-lib / tesseract.js files (the OCR worker, the SIMD LSTM WASM core and the English model) into `src-tauri/frontend-dist/` (git-ignored), rewrites `../node_modules/` to `../vendor/` in the copied JS, and widens the copied CSP's `connect-src` for Tauri IPC. The sources are never modified. `tauri dev` serves that folder from a local dev server (normally `http://127.0.0.1:1430`), and a built app serves it from `tauri.localhost`. Edits to `src/` or `index.html` only reach the app after `npm start` is re-run; edits under `src-tauri/` rebuild and relaunch automatically while `npm start` is running. If the renderer imports a new library file, add it to `COPIES` in that script.
 
 ### Renderer architecture
 
@@ -58,12 +58,15 @@ Hardening: the renderer has no Node or filesystem access, only the commands abov
 - `focusedPage` alone scrolls the existing stack (`scrollPreviewToFocused()`); it does not re-rasterize canvases.
 - `signatures` / `selectedSig` changes only refresh stamp overlay DOM.
 - `annotations` / `selectedAnnotation` changes only refresh highlight/redact overlay DOM.
+- `ocrText` changes rebuild only the affected pages' text layers (`refreshPageTextLayers()`) and re-run an open find.
 
 **State** (`src/state.js`) is a single `appState` object mutated only through `dispatch(action)`. Subscribers are notified after every dispatch. Undo/redo snapshots only `pages`, `signatures`, `annotations`, and `fieldValues` (not zoom, selection, loading, etc.), capped at 50 entries. `loading` is set while a PDF is opened or inserted; a workspace overlay spinner stays up until the preview stack has been laid out. The sidebar width is the one piece of UI state kept in `localStorage` (`sidebarWidth`) rather than in the shell's settings file.
 
 **Two-library PDF model**: The app uses two separate PDF libraries with distinct roles:
-- **pdf.js** (`src/renderer.js`) — renders pages to `<canvas>` for display, extracts `getTextContent()` (cached by `sourceId` + `originalIndex`), and supplies the viewport used by the text layer. Each loaded file is keyed by a `sourceId` in a module-level `Map`. Documents are opened with `cMapUrl` and `standardFontDataUrl` (`useWorkerFetch: false`, so they are fetched on the main thread).
+- **pdf.js** (`src/renderer.js`) — renders pages to `<canvas>` for display, extracts `getTextContent()` (cached by `sourceId` + `originalIndex`), and supplies the viewport used by the text layer. Each loaded file is keyed by a `sourceId` in a module-level `Map`. `getPageTextContent()` returns a page's OCR result (`appState.ocrText`) when it has one; `getNativeTextContent()` always returns the PDF's own text. Documents are opened with `cMapUrl` and `standardFontDataUrl` (`useWorkerFetch: false`, so they are fetched on the main thread).
 - **pdf-lib** (`src/pdf-engine.js`) — assembles the output document at save time. `buildOutputDoc()` copies pages from every source (by `sourceId`) into a fresh `PDFDocument`, applies rotations (always, including 0), draws highlight rectangles (`BlendMode.Multiply`), embeds signature images, and flattens pages that have redactions to a PNG so the covered text is not extractable.
+
+**OCR** (`src/ocr.js`, `features/feature-ocr.md`): Edit → Recognize Text runs Tesseract (tesseract.js, bundled English model, in a web worker, offline) on every non-blank source page with no text of its own. Each recognized line becomes a pdf.js-shaped text item in the page's PDF user space, stored per source page in `appState.ocrText` (`${sourceId}:${originalIndex}` → `{ items, styles }`) by `SET_OCR_TEXT`, which marks the document edited but is not in undo history. The text layer, find and annotations read it through `getPageTextContent()`. On save, `addOcrTextToPage()` writes it as invisible Helvetica text; on a redaction-flattened page it is put back with the page's other visible text. Opening a file whose first pages have no text shows a notice pointing at the menu item.
 
 **Pages model**: `appState.pages` is an array of `{ id, sourceId, originalIndex, rotation, width, height }` entries created via `createPageEntry()`. `width` / `height` are the page's unrotated size in pt (pdf.js viewport at rotation 0, from `unrotatedPageSize()`; A4 for blank pages). `id` is a UUID used to remap signatures, selection, and focus when pages are reordered, inserted, duplicated, or deleted. Inserting a PDF creates a new `sourceId`; the primary file always uses `PRIMARY_SOURCE_ID = 'primary'`. A blank page is represented by `originalIndex === -1`. `rotation` is the absolute display/save angle (0/90/180/270), seeded from the source page's `/Rotate` on open or insert — not an additive delta. When `SET_PAGE_ORDER` or `SET_ROTATION` changes a page's rotation, the reducer turns that page's stamps, highlights, redactions and markup into the new visual space (boxes swap width/height; stamps and text boxes keep their size and move with their centre), so they stay on the same content. Entries without a size are left alone.
 
@@ -101,7 +104,7 @@ The renderer must not use `window.confirm`: `tauri-plugin-dialog` replaces it wi
 | `src/main.js` | Boot, render loop, toast, error modal, document-loading overlay, dirty sync to the shell, OS file-open hookup |
 | `src/renderer.js` | pdf.js wrapper — load/clear sources, page fetch, text-content cache, CMap/standard-font URLs, blank-page helper, isolated docs for redaction flatten, the shared render queue (`scheduleRender`) |
 | `src/pdf-engine.js` | pdf-lib wrapper — open, save, saveAs, close, OS `openPath`, `buildOutputDoc` (highlights, redaction flatten, stamps) |
-| `src/menubar.js` | Title-bar File / Edit / Help dropdown menus (open, save, undo/redo, find, page ops, About) |
+| `src/menubar.js` | Title-bar File / Edit / Help dropdown menus (open, save, undo/redo, find, Recognize Text (OCR), page ops, About) |
 | `src/toolbar.js` | Toolbar (Markup toggle, page counter, zoom), expandable markup ribbon (placeholder tools + Signature), insert/delete/rotate helpers |
 | `src/markup.js` | Markup tools from the ribbon: text, rectangle, ellipse, line, freehand. Highlight / Redact buttons leave any drawing tool and arm text-selection mode (applies to the next selection; Esc or a second click cancels). Pointer drawing, text editor, SVG `.markup-layer` per page, click-to-select |
 | `src/markup-save.js` | Draws markup annotations into the saved PDF (pdf-lib, rotation-aware) and onto redaction-flattened pages (canvas) |
@@ -111,6 +114,7 @@ The renderer must not use `window.confirm`: `tauri-plugin-dialog` replaces it wi
 | `src/forms-save.js` | pdf-lib side of forms: write values into the source doc, strip widget `/P`, rebuild `/AcroForm` |
 | `src/pdf-signature.js` | `/Sig` placeholder + signature field for the shell to fill; detects already-signed PDFs |
 | `src/identities.js` | Signing identities UI (list, create self-signed, import PFX) and the per-stamp "also sign cryptographically" choice |
+| `src/ocr.js` | OCR of image-only pages: page choice, rendering, the tesseract.js worker (loaded on first use), Tesseract lines → pdf.js text items, progress/cancel, the "looks like a scan" notice |
 | `src/zoom.js` | Shared zoom step list (50–200%) and `snapZoom()` used by toolbar and wheel zoom |
 | `src/outline.js` | Sidebar Pages / Outline switch. Outline uses the PDF's bookmarks, else headings detected from text size; click jumps to the page, current section follows scrolling |
 | `src/sidebar.js` | Thumbnail list (rendered lazily through the render queue), drag-to-reorder, click selection, context menu, resizable width |
@@ -145,6 +149,7 @@ As-built notes (these features are implemented):
 - `features/feature-search-text.md` — Ctrl/Cmd+F find bar on that same text layer and extract cache
 - `features/feature-annotate.md` — saved highlight and redaction on that same text layer
 - `features/feature-forms-plan.md` — AcroForm field filling (implemented; "As built" section first, original plan after)
+- `features/feature-ocr.md` — OCR of scanned pages with bundled Tesseract: engine files, coordinate mapping, save
 - `features/feature-digital-signature-guide.md` — cryptographic (CAdES) signatures signed in the Rust shell (implemented; "As built" section first, original guide after)
 
 Planning notes (not implemented):
@@ -164,6 +169,7 @@ Planning notes (not implemented):
 | `test/engine.test.mjs` | `saveDocument` / `closeFile` / `loadFromBytes` end to end: page assembly, rotation, highlights, redaction fallback, markup, stamps, forms, signature placeholder, unsaved prompts |
 | `test/form-actions.test.mjs` | Push-button actions, form calculation parsing, reset and Hide handling |
 | `test/form-hide.test.mjs` | Reading Hide/Show and Submit actions from PDF button widgets |
+| `test/ocr.test.mjs` | OCR line → text item mapping (upright and rotated), page choice, `SET_OCR_TEXT`, invisible text on save |
 | `test/feedback.test.mjs` | Error scrubbing and log, session/environment description (no file names), payload and multipart body, validation |
 | `test/contracts.test.mjs` | JS/Rust/HTML/build-script consistency: version in four places, `nativeAPI` vs bridge vs Rust commands, signing placeholder, `COPIES`, element ids, CSP |
 | `test/helpers/` | `mocks.mjs` (module stubs, `fake.pdfjs`, `installNativeAPI`), `pdf.mjs` (PDF fixtures and inspection) |

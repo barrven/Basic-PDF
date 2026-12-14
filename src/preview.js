@@ -577,6 +577,27 @@ async function renderPageTextLayer(view, viewport, token, entry) {
   }
 }
 
+// Rebuild the text layer of already-rendered pages whose text changed (OCR
+// results arrived). keys: Set of `${sourceId}:${originalIndex}`. The canvas is
+// left alone; pages not rendered yet pick the new text up when they paint.
+export async function refreshPageTextLayers(keys) {
+  const token = lastRenderToken
+  for (const view of pageViews) {
+    if (!view || view.renderedToken !== token) continue
+    const entry = appState.pages[view.index]
+    if (!entry || entry.originalIndex === -1) continue
+    if (!keys.has(entry.sourceId + ':' + entry.originalIndex)) continue
+    try {
+      const page = await getPage(entry.sourceId, entry.originalIndex)
+      if (token !== lastRenderToken) return
+      const viewport = page.getViewport({ scale: view.scale, rotation: entry.rotation })
+      await renderPageTextLayer(view, viewport, token, entry)
+    } catch (err) {
+      console.error('text layer refresh failed', err)
+    }
+  }
+}
+
 export function textLayerFromSelection() {
   const sel = window.getSelection()
   if (!sel || sel.rangeCount === 0) return null

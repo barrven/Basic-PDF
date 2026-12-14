@@ -93,7 +93,7 @@ Do **not** bind Delete to “remove the matched text from the PDF.”
 
 ## What this is not
 
-- **Not OCR.** Image-only scans and blank pages have nothing to find.
+- **Scans need OCR first.** Image-only scans have nothing to find until Edit → Recognize Text has run (`feature-ocr.md`); then the walker searches the recognized lines like any other text. Blank pages are skipped.
 - **Not in-place text editing.** Hits are display overlays, same as select.
 - **Not `PDFFindController` as-is.** Wrong document model (one file vs composed `appState.pages`).
 - **Not saved highlight annotations.** Yellow find marks are a session overlay, not written by pdf-lib on save. Saved highlights/redactions are a separate feature (`feature-annotate.md`); find omits hits that overlap a redaction.
@@ -118,7 +118,7 @@ Canvas rasterization remains the bottleneck. Text extract and text-layer DOM fol
 
 1. Whole-word, case toggle, regex, diacritics (pdf.js `PDFFindController` helpers could be copied).
 2. Match snippets / a hit list in the sidebar.
-3. OCR for image-only scans.
+3. ~~OCR for image-only scans.~~ Done: `feature-ocr.md`.
 
 ---
 
