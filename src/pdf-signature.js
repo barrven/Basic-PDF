@@ -68,7 +68,9 @@ function stampAppearance(ctx, pdfPage, stamp, image) {
 
 // meta: { name, reason, location }. options.appearanceImage: an embedded
 // pdf-lib image to show in the signature widget itself (used by incremental
-// saves, which must not touch the page's content).
+// saves, which must not touch the page's content). options.fieldName: the
+// field's name instead of SignatureN. options.invisible: a zero-size widget and
+// no stamp (an XFA form shows the signature in its own field, src/xfa-sign.js).
 export function addSignaturePlaceholder(doc, pdfPage, stamp, meta = {}, options = {}) {
   const ctx = doc.context
 
@@ -86,27 +88,31 @@ export function addSignaturePlaceholder(doc, pdfPage, stamp, meta = {}, options 
   const sigRef = ctx.register(ctx.obj(info))
 
   // The stamp's visual rectangle, as an axis-aligned box in unrotated page space.
-  const corners = [
-    pointToUnrotated(pdfPage, stamp.x, stamp.y),
-    pointToUnrotated(pdfPage, stamp.x + stamp.width, stamp.y),
-    pointToUnrotated(pdfPage, stamp.x, stamp.y + stamp.height),
-    pointToUnrotated(pdfPage, stamp.x + stamp.width, stamp.y + stamp.height),
-  ]
-  const xs = corners.map((c) => c.x)
-  const ys = corners.map((c) => c.y)
+  let rect = [0, 0, 0, 0]
+  if (!options.invisible) {
+    const corners = [
+      pointToUnrotated(pdfPage, stamp.x, stamp.y),
+      pointToUnrotated(pdfPage, stamp.x + stamp.width, stamp.y),
+      pointToUnrotated(pdfPage, stamp.x, stamp.y + stamp.height),
+      pointToUnrotated(pdfPage, stamp.x + stamp.width, stamp.y + stamp.height),
+    ]
+    const xs = corners.map((c) => c.x)
+    const ys = corners.map((c) => c.y)
+    rect = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+  }
   const widgetRef = ctx.register(
     ctx.obj({
       Type: 'Annot',
       Subtype: 'Widget',
       FT: 'Sig',
-      Rect: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+      Rect: rect,
       V: sigRef,
-      T: PDFHexString.fromText(unusedSignatureName(doc)),
+      T: PDFHexString.fromText(options.fieldName || unusedSignatureName(doc)),
       F: 132, // print + locked
       P: pdfPage.ref,
     }),
   )
-  if (options.appearanceImage) {
+  if (options.appearanceImage && !options.invisible) {
     const widget = ctx.lookup(widgetRef, PDFDict)
     widget.set(PDFName.of('AP'), ctx.obj({ N: stampAppearance(ctx, pdfPage, stamp, options.appearanceImage) }))
   }

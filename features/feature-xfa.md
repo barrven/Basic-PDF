@@ -35,6 +35,21 @@ Adobe LiveCycle Designer (for example DND 99) are often like this.
   `src/state.js`) with the `PERMISSION_DENIED.xfa` toast, because none of them
   can be written into a form whose pages are generated from XML.
 
+- **Signature fields.** pdf.js lays a `<signature>` field out as an empty box.
+  `src/xfa-template.js` reads the form's template (from the `/XFA` array, with
+  pdf-lib) for its signature fields, each with its full SOM name
+  (`form1[0].Page1[0].SectionA_Sub[0].Claim_Sig[0]`) and caption, and matches
+  them to the empty `xfaField` boxes pdf.js made (by name, in order).
+  `src/xfa-sign.js` draws the caption and a "Click to sign" button in each box.
+  The button opens a small popover to pick a signing identity (or import /
+  create one); the choice is `fieldValues.xfasig` (`{ som, identityId,
+  signerLabel }`, one per save, undoable). On save, after pdf.js writes the
+  form data, an invisible signature field named with the SOM name is added as a
+  second incremental update and the shell signs the file. The widget has a zero
+  Rect so pdf.js still treats the file as pure XFA. The file is then opened
+  again, and a box whose SOM name has a signature in the file shows the signer
+  and date the way Adobe does.
+
 ## Not done
 
 - Form scripts (JavaScript / FormCalc) do not run: calculated totals, "add row"
@@ -42,4 +57,5 @@ Adobe LiveCycle Designer (for example DND 99) are often like this.
 - Password-protected XFA forms open but cannot be saved (the save says so).
 - Find counts matches and goes to the page, but does not highlight them.
 - Thumbnails do not update as fields are filled.
+- Whether Adobe Acrobat shows our signature inside the XFA field (it matches fields by SOM name) is not checked; it does list it as a document signature.
 - An XFA form pdf.js cannot lay out still shows its placeholder page, with a toast.

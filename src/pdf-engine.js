@@ -17,6 +17,7 @@ import { isMarkup, embedMarkupFont, drawMarkupOnPdfPage, drawMarkupOnCanvas } fr
 import { textEditsOn, applyTextEdits, isTextEdit } from './text-edit.js'
 import { applyTextEditsToPdfPage, drawTextEditsOnCanvas } from './text-edit-save.js'
 import { saveXfaDocument, renderXfaPage, resetXfaEditing } from './xfa.js'
+import { prepareXfaSignatures, pendingXfaSignature } from './xfa-sign.js'
 
 const HIGHLIGHT_RGB = { r: 1, g: 229 / 255, b: 102 / 255 }
 
@@ -169,6 +170,7 @@ export async function loadFromBytes(filePath, bytes) {
     // placeholder page the file carries for other viewers.
     const xfa = !!pdfDoc.isPureXfa
     resetXfaEditing()
+    if (xfa) await prepareXfaSignatures(validated, pdfDoc)
     dispatch({
       type: 'OPEN_FILE',
       path: filePath,
@@ -767,8 +769,13 @@ export async function saveDocument(targetPath) {
   try {
     if (!(await confirmSaveAllowed())) return
     const revision = appState.editRevision
+    const signedXfa = appState.xfa && !!pendingXfaSignature()
     const bytes = await buildOutputBytes()
     await window.nativeAPI.saveFile(targetPath, bytes)
+    if (signedXfa) {
+      await reopenSignedXfa(targetPath, bytes)
+      return
+    }
     if (targetPath !== appState.filePath) {
       dispatch({ type: 'SET_FILE_PATH', path: targetPath })
     }
@@ -780,13 +787,20 @@ export async function saveDocument(targetPath) {
   }
 }
 
+// A signed XFA form is opened again from what was written, so the box shows the
+// new signature, the banner checks it, and later saves keep it.
+async function reopenSignedXfa(path, bytes) {
+  await withDocumentLoading(() => loadFromBytes(path, bytes))
+  showToast('Signed and saved ✓', 2500)
+}
+
 function hasRedactions() {
   return appState.annotations.some((a) => a.type === 'redact')
 }
 
 export async function save() {
   if (!appState.filePath) return
-  if (hasRedactions() || pendingDigitalSignature()) {
+  if (hasRedactions() || pendingDigitalSignature() || (appState.xfa && pendingXfaSignature())) {
     await withDocumentLoading(() => saveDocument(appState.filePath), 'Saving…')
     return
   }
@@ -805,12 +819,17 @@ export async function saveAs() {
   try {
     if (!(await confirmSaveAllowed())) return
     const revision = appState.editRevision
+    const signedXfa = appState.xfa && !!pendingXfaSignature()
     const bytes = hasRedactions() || pendingDigitalSignature()
       ? await withDocumentLoading(buildOutputBytes, 'Saving…')
       : await buildOutputBytes()
     const defaultName = basename(appState.filePath) || 'document.pdf'
     const newPath = await window.nativeAPI.saveFileAs(bytes, defaultName)
     if (!newPath) return
+    if (signedXfa) {
+      await reopenSignedXfa(newPath, bytes)
+      return
+    }
     dispatch({ type: 'SET_FILE_PATH', path: newPath })
     markSavedAt(revision)
     reportSaved()

@@ -1,5 +1,8 @@
 import { XfaLayer } from '../node_modules/pdfjs-dist/build/pdf.mjs'
 import { appState, dispatch } from './state.js'
+import { decorateXfaSignatureBoxes, pendingXfaSignature, XFA_SIGNATURE_KEY } from './xfa-sign.js'
+import { beginIncrementalUpdate, finishIncrementalUpdate } from './pdf-incremental.js'
+import { addSignaturePlaceholder } from './pdf-signature.js'
 
 // XFA forms (features/feature-xfa.md).
 //
@@ -68,7 +71,8 @@ export function xfaStorageFor(pdfDoc) {
 // value is used up here, so a redo back to the same text still redraws.
 export function xfaValuesNeedRedraw(prev, next) {
   if (prev === next) return false
-  let redraw = false
+  // A signature added to or taken off a signature box.
+  let redraw = (prev?.[XFA_SIGNATURE_KEY] ?? null) !== (next?.[XFA_SIGNATURE_KEY] ?? null)
   const keys = new Set([...Object.keys(prev || {}), ...Object.keys(next || {})])
   for (const key of keys) {
     if (!isXfaFieldKey(key)) continue
@@ -113,6 +117,7 @@ export async function renderXfaPage(host, page, viewport, pdfDoc, intent = 'disp
     linkService,
     intent,
   })
+  decorateXfaSignatureBoxes(layer, intent)
   return true
 }
 
@@ -130,11 +135,22 @@ export function applyXfaValuesToStorage(pdfDoc, fieldValues = appState.fieldValu
 
 // The file with the form data written back. pdf.js appends the changed
 // datasets stream as an incremental update, so the original bytes (and any
-// signatures over them) are kept.
+// signatures over them) are kept. A pending signature (src/xfa-sign.js) is a
+// second update on top: an invisible signature field named after the XFA
+// field, which the shell signs last. Invisible, so pdf.js still treats the file
+// as a pure XFA form, which Basic PDF shows and fills.
 export async function saveXfaDocument(pdfDoc) {
   if (appState.security) {
     throw new Error('Basic PDF cannot save password-protected XFA forms yet.')
   }
-  applyXfaValuesToStorage(pdfDoc)
-  return pdfDoc.saveDocument()
+  // pdf.js cannot save a form nobody typed in; the file is then unchanged.
+  const edited = applyXfaValuesToStorage(pdfDoc)
+  const bytes = edited ? await pdfDoc.saveDocument() : await pdfDoc.getData()
+  const sig = pendingXfaSignature()
+  if (!sig) return bytes
+  const session = await beginIncrementalUpdate(bytes)
+  const doc = session.doc
+  addSignaturePlaceholder(doc, doc.getPage(0), null, { name: sig.signerLabel }, { fieldName: sig.som, invisible: true })
+  const unsigned = await finishIncrementalUpdate(session)
+  return window.nativeAPI.signPdf(unsigned, sig.identityId)
 }

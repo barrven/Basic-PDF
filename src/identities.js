@@ -202,7 +202,7 @@ function field(id) {
   return document.getElementById(id)
 }
 
-function openIdentityModal(mode, onDone) {
+export function openIdentityModal(mode, onDone) {
   modalOnDone = onDone
   const backdrop = field('identity-modal-backdrop')
   backdrop.dataset.mode = mode

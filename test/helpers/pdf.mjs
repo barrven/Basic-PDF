@@ -92,7 +92,8 @@ export function pageContent(page) {
 }
 
 // A pure XFA form: one "Please wait" placeholder page in the PDF, and an XFA
-// template with a text field `Name` and a checkbox `Agree`, whose data says
+// template with a text field `Name`, a checkbox `Agree` and a signature field
+// `Claim_Sig` (SOM form1[0].#subform[0].Claim_Sig[0]), whose data says
 // `name` / `agree` (1 = on).
 export async function makeXfaPdf({ name = 'Alice', agree = 0 } = {}) {
   const doc = await PDFDocument.create()
@@ -104,6 +105,7 @@ export async function makeXfaPdf({ name = 'Alice', agree = 0 } = {}) {
 <subform w="8in" h="10in">
 <field name="Name" x="1in" y="1in" w="3in" h="0.3in"><ui><textEdit/></ui><font typeface="Helvetica"/></field>
 <field name="Agree" x="1in" y="2in" w="0.3in" h="0.3in"><ui><checkButton/></ui><items><integer>1</integer><integer>0</integer></items></field>
+<field name="Claim_Sig" x="1in" y="3in" w="3.5in" h="0.5in"><ui><signature type="PDF1.6"/></ui><font size="9pt" typeface="Helvetica"/><margin topInset="0.5mm" bottomInset="0.5mm" leftInset="1mm" rightInset="1mm"/><para lineHeight="9pt"/><bind match="none"/><border><edge/></border><caption placement="top" reserve="3.3mm"><value><text>Signature of claimant</text></value><font size="8pt" typeface="Helvetica"/></caption></field>
 </subform>
 </subform>
 </template>`

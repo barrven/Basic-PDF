@@ -3,11 +3,14 @@
 import { test, describe, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { installMocks, calls, resetCalls } from './helpers/mocks.mjs'
-import { makeXfaPdf } from './helpers/pdf.mjs'
+import { makeXfaPdf, load } from './helpers/pdf.mjs'
 
 installMocks()
 const { appState, dispatch, setPermissionDeniedHandler } = await import('../src/state.js')
 const xfa = await import('../src/xfa.js')
+const xfaTemplate = await import('../src/xfa-template.js')
+const { readDocumentSignatures } = await import('../src/pdf-signature.js')
+const { BYTE_RANGE_PLACEHOLDER } = await import('../src/pdf-signature.js')
 const pdfjs = await import('../node_modules/pdfjs-dist/legacy/build/pdf.mjs')
 
 const openXfa = (bytes) => pdfjs.getDocument({ data: bytes.slice(), enableXfa: true, verbosity: 0 }).promise
@@ -149,8 +152,76 @@ describe('saving an XFA form (real pdf.js)', () => {
     await reopened.destroy()
   })
 
+  test('a pending signature is added as an invisible field named after the XFA field, then signed', async () => {
+    const original = await makeXfaPdf()
+    const doc = await openXfa(original)
+    const signed = []
+    globalThis.window = { nativeAPI: { signPdf: async (bytes, identityId) => { signed.push({ bytes, identityId }); return bytes } } }
+    try {
+      dispatch({ type: 'SET_FIELD_VALUE', key: 'xfasig', value: { som: 'form1[0].#subform[0].Claim_Sig[0]', identityId: 'id-1', signerLabel: 'Pat Doe' } })
+      const out = await xfa.saveXfaDocument(doc)
+      await doc.destroy()
+      assert.equal(signed.length, 1)
+      assert.equal(signed[0].identityId, 'id-1')
+      assert.deepEqual(out.slice(0, original.length), original, 'still appended to the original')
+      assert.ok(new TextDecoder('latin1').decode(out).includes(BYTE_RANGE_PLACEHOLDER), 'placeholder for the shell')
+      const fields = readDocumentSignatures(await load(out)).signatures
+      assert.deepEqual(fields.map((f) => [f.fieldName, f.name]), [['form1[0].#subform[0].Claim_Sig[0]', 'Pat Doe']])
+      // Invisible, so pdf.js still lays the form out.
+      const reopened = await openXfa(out)
+      assert.equal(reopened.isPureXfa, true)
+      await reopened.destroy()
+    } finally {
+      delete globalThis.window
+    }
+  })
+
   test('a password-protected XFA form is not saved', async () => {
     openState({ security: { owner: true } })
     await assert.rejects(xfa.saveXfaDocument({ annotationStorage: { setValue() {} }, saveDocument: async () => new Uint8Array() }), /password-protected/)
+  })
+})
+
+describe('XFA signature fields', () => {
+  test('the template lists signature fields with their SOM name and caption', async () => {
+    const template = xfaTemplate.readXfaTemplate(await load(await makeXfaPdf()))
+    assert.match(template, /^<template/)
+    assert.deepEqual(xfaTemplate.findXfaSignatureFields(template), [
+      { name: 'Claim_Sig', som: 'form1[0].#subform[0].Claim_Sig[0]', caption: 'Signature of claimant' },
+    ])
+  })
+
+  test('SOM names count same-named siblings; scripts, rich text and protos are skipped', () => {
+    const t = `<template><subform name="form1"><subform name="Page"><field name="Sig"><ui><signature/></ui>
+      <caption><value><exData contentType="text/html"><body><p>Sign <b>here</b> &amp; date</p></body></exData></value></caption></field>
+      <script>if (a < b) { x = "<field name='Fake'><ui><signature/></ui></field>" }</script></subform>
+      <subform name="Page"><field name="Sig"><ui><signature/></ui></field><field name="Name"><ui><textEdit/></ui></field></subform>
+      <proto><field name="Proto"><ui><signature/></ui></field></proto></subform></template>`
+    assert.deepEqual(xfaTemplate.findXfaSignatureFields(t), [
+      { name: 'Sig', som: 'form1[0].Page[0].Sig[0]', caption: 'Sign here & date' },
+      { name: 'Sig', som: 'form1[0].Page[1].Sig[0]', caption: '' },
+    ])
+  })
+
+  test('boxes pdf.js laid out are matched to the fields by name and order', async () => {
+    const doc = await openXfa(await makeXfaPdf())
+    const fields = xfaTemplate.findXfaSignatureFields(xfaTemplate.readXfaTemplate(await load(await makeXfaPdf())))
+    const map = xfaTemplate.mapXfaSignatureBoxes([await (await doc.getPage(1)).getXfa()], fields)
+    await doc.destroy()
+    assert.equal(map.size, 1)
+    assert.equal([...map.values()][0].som, 'form1[0].#subform[0].Claim_Sig[0]')
+    const twoSame = { children: [
+      { attributes: { id: 'a', xfaName: 'Sig', class: ['xfaField'] }, children: [] },
+      { attributes: { id: 'b', xfaName: 'Sig', class: ['xfaField'] }, children: [{ name: 'input' }] },
+      { attributes: { id: 'c', xfaName: 'Sig', class: ['xfaField'] }, children: [] },
+    ] }
+    const m2 = xfaTemplate.mapXfaSignatureBoxes([twoSame], [{ name: 'Sig', som: 's0' }, { name: 'Sig', som: 's1' }])
+    assert.deepEqual([...m2].map(([id, f]) => [id, f.som]), [['a', 's0'], ['c', 's1']])
+  })
+
+  test('adding or removing the signature redraws the form', () => {
+    const prev = appState.fieldValues
+    dispatch({ type: 'SET_FIELD_VALUE', key: 'xfasig', value: { som: 's', identityId: 'i', signerLabel: 'P' } })
+    assert.equal(xfa.xfaValuesNeedRedraw(prev, appState.fieldValues), true)
   })
 })

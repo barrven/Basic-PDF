@@ -17,7 +17,7 @@ Released in 4.0.0 (previous release: 3.1.3). This is a major release: Basic PDF 
   - Required fields are outlined in red while empty.
   - Calculated totals now read currency and percentage fields correctly.
 
-- **XFA forms.** Forms made with Adobe LiveCycle Designer (such as many government forms) used to show only a "Please wait..." page. Basic PDF now shows the form itself, lets you fill in its fields (with undo), print it, and save the entries back into the file. Saving appends to the original file, so the form's signatures are kept. Other edits (pages, stamps, markup, highlights, OCR) are turned off for these files, and the form's own scripts, such as calculated totals or "add row" buttons, don't run.
+- **XFA forms.** Forms made with Adobe LiveCycle Designer (such as many government forms) used to show only a "Please wait..." page. Basic PDF now shows the form itself, lets you fill in its fields (with undo), print it, and save the entries back into the file. Its signature boxes show their captions and a **Click to sign** button that signs the form with one of your signing identities when you save. Saving appends to the original file, so the form's signatures are kept. Other edits (pages, stamps, markup, highlights, OCR) are turned off for these files, and the form's own scripts, such as calculated totals or "add row" buttons, don't run.
 
 ## Fixed
 
