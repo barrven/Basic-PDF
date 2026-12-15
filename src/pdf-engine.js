@@ -11,7 +11,7 @@ import { decryptPdf, encryptPdfBytes, FULL_PERMISSIONS } from './pdf-crypto.js'
 import { beginIncrementalUpdate, finishIncrementalUpdate } from './pdf-incremental.js'
 import { askPassword } from './security-ui.js'
 import { PERMISSION_DENIED, signatureLossMessage } from './security-text.js'
-import { detectForms, applyFormValuesToStorage } from './forms.js'
+import { detectForms, applyFormValuesToStorage, commitActiveField } from './forms.js'
 import { applyFieldValues, rebuildAcroForm, stripWidgetPageRefs } from './forms-save.js'
 import { isMarkup, embedMarkupFont, drawMarkupOnPdfPage, drawMarkupOnCanvas } from './markup-save.js'
 import { textEditsOn, applyTextEdits, isTextEdit } from './text-edit.js'
@@ -751,6 +751,8 @@ function reportSaved() {
 
 export async function saveDocument(targetPath) {
   if (!appState.filePath) return
+  // A field still being typed in is formatted before its value is written.
+  commitActiveField()
   try {
     if (!(await confirmSaveAllowed())) return
     const revision = appState.editRevision
@@ -818,6 +820,7 @@ export async function printDocument() {
     showToast(PERMISSION_DENIED.print, 4000)
     return
   }
+  commitActiveField()
   let root = null
   const urls = []
   const cleanup = () => {
