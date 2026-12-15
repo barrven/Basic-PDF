@@ -1018,6 +1018,7 @@ button:disabled {
 }
 
 #error-modal,
+#form-warning-dialog,
 #about-modal {
   width: 440px;
   background: var(--surface);
@@ -1664,6 +1665,61 @@ body.markup-tool-active .annot-form-layer .form-button {
 .form-widget input[type="radio"] {
   padding: 0;
   accent-color: var(--accent);
+}
+
+#form-warning-dialog {
+  padding: 0;
+  color: var(--text);
+}
+
+#form-warning-dialog::backdrop {
+  background: var(--overlay);
+}
+
+#form-warning-dialog .form-warning-field {
+  margin-top: 6px;
+  color: var(--text-muted, #6b7280);
+  font-size: 12px;
+}
+
+/* Date fields: room for the calendar button on the right. */
+.form-widget-date input[data-kind="text"] {
+  padding-right: 18px;
+}
+
+.form-date-box {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+}
+
+.form-date-button {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid #9db8e8;
+  background: #dbe6fb url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23334' stroke-width='1.3'%3E%3Crect x='2.5' y='3.5' width='11' height='10' rx='1'/%3E%3Cpath d='M2.5 6.5h11M5.5 2v3M10.5 2v3'/%3E%3C/svg%3E") center / 12px no-repeat;
+  cursor: pointer;
+}
+
+.form-date-button:hover {
+  background-color: #c9d9f7;
+}
+
+.form-date-picker {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .form-widget.form-widget-missing {
