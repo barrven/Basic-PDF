@@ -26,6 +26,11 @@ Released in 4.0.0 (previous release: 3.1.3). This is a major release: Basic PDF 
 ## Security
 
 - `ecdsa` 0.17.0 → 0.17.1 (RUSTSEC-2026-0675). The app only uses P-256, which the bug does not affect.
+- Tauri 2.12 → 2.13 and a refresh of the Rust lockfile, which clears the three advisories the weekly audit reported (issues #11, #12, #13). None of them affected the Windows app, because the crates were either part of Tauri's Linux (GTK) stack or listed in the lockfile without being built:
+  - `glib` 0.18 → 0.22 (RUSTSEC-2024-0429, unsound iterator).
+  - `proc-macro-error` removed (RUSTSEC-2024-0370, unmaintained).
+  - `chrono` removed (RUSTSEC-2026-0543, unmaintained).
+- `serde` 1.0.229, which was yanked, → 1.0.230.
 
 ## Notes
 
@@ -42,3 +47,4 @@ Released in 4.0.0 (previous release: 3.1.3). This is a major release: Basic PDF 
 | #8 | Format and validate form fields like Acrobat (dates, numbers, phone, ranges) |
 | #9 | Add Edit text: change a page's existing text |
 | #10 | Open password-protected PDFs and keep existing signatures valid |
+| #16 | Update Tauri to 2.13 and the Rust lockfile to clear the `glib`, `proc-macro-error` and `chrono` advisories |
