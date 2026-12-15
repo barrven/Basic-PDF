@@ -3,11 +3,13 @@ import { openFile, save, saveAs, closeFile, printDocument } from './pdf-engine.j
 import { insertPdfFile, deleteSelectedPages, rotateSelected } from './toolbar.js'
 import { showSignatureModal } from './signature.js'
 import { openFindBar } from './search.js'
+import { recognizeText } from './ocr.js'
 import { openAboutModal } from './about.js'
 import { openFeedbackModal } from './feedback.js'
 import { openShortcutsModal } from './shortcuts-help.js'
 import { closeThemePopover } from './theme.js'
 import { showToast, showErrorModal } from './main.js'
+import { openSignaturesPanel } from './security-ui.js'
 
 // Each item: { id, label, shortcut?, run, enabled(ctx) } or { sep: true }.
 const MENUS = [
@@ -20,6 +22,7 @@ const MENUS = [
       { id: 'save', label: 'Save', shortcut: 'Ctrl+S', run: () => save(), enabled: (c) => c.fileOpen && !c.busy },
       { id: 'save-as', label: 'Save As…', shortcut: 'Ctrl+Shift+S', run: () => saveAs(), enabled: (c) => c.fileOpen && !c.busy },
       { id: 'print', label: 'Print…', shortcut: 'Ctrl+P', run: () => printDocument(), enabled: (c) => c.fileOpen && !c.busy },
+      { id: 'signatures', label: 'Signatures and Security…', run: () => openSignaturesPanel(), enabled: (c) => c.fileOpen && !c.busy },
       { sep: true },
       { id: 'insert-pdf', label: 'Insert PDF…', run: () => insertPdfFile(), enabled: (c) => c.fileOpen && !c.busy },
       { sep: true },
@@ -68,6 +71,7 @@ const MENUS = [
       },
       { sep: true },
       { id: 'find', label: 'Find…', shortcut: 'Ctrl+F', run: () => openFindBar(), enabled: (c) => c.fileOpen && !c.busy },
+      { id: 'recognize-text', label: 'Recognize Text (OCR)', run: () => recognizeText(), enabled: (c) => c.fileOpen && !c.busy },
       { sep: true },
       { id: 'rotate-left', label: 'Rotate Page Left', shortcut: '[', run: () => rotateSelected(-90), enabled: (c) => c.fileOpen && !c.busy },
       { id: 'rotate-right', label: 'Rotate Page Right', shortcut: ']', run: () => rotateSelected(90), enabled: (c) => c.fileOpen && !c.busy },

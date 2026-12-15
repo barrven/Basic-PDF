@@ -3,6 +3,7 @@ import { getPageViewByIndex } from './preview.js'
 import { isPlacing, exitPlacementMode } from './signature.js'
 import { applyHighlightFromSelection, applyRedactFromSelection } from './annotate.js'
 import { showToast } from './main.js'
+import { startTextEditAt, closeTextEditor } from './text-edit-ui.js'
 import { TEXT_BASELINE, TEXT_LINE_HEIGHT, DEFAULT_FONT_SIZE } from './markup-save.js'
 
 // Drawn markup annotations share appState.annotations with highlight/redact.
@@ -28,7 +29,7 @@ export function initMarkup() {
 
   host.addEventListener('mousedown', (e) => {
     // Keep focus from jumping away from a freshly created text editor.
-    if (tool && !e.target.closest('.markup-text-editor')) e.preventDefault()
+    if (tool && !e.target.closest('.markup-text-editor, .text-edit-editor')) e.preventDefault()
   })
   host.addEventListener('pointerdown', onPointerDown)
   document.addEventListener('pointermove', onPointerMove)
@@ -84,9 +85,12 @@ export function initMarkup() {
 
 export function setTool(name) {
   closeEditor(true)
+  closeTextEditor(true)
   cancelDrag()
   tool = tool === name ? null : name
   if (tool) setArmed(null)
+  document.body.classList.toggle('text-edit-tool', tool === 'edittext')
+  if (tool === 'edittext') showToast('Click a line of text to change it. Enter keeps it, Esc cancels.', 3500)
   if (tool && isPlacing()) exitPlacementMode()
   document.body.classList.toggle('markup-tool-active', !!tool)
   for (const btn of document.querySelectorAll('#markup-ribbon [data-tool]')) {
@@ -156,11 +160,15 @@ function toPagePoint(view, e) {
 
 function onPointerDown(e) {
   if (!tool || e.button !== 0 || isPlacing() || appState.loading) return
-  if (e.target.closest('.markup-text-editor')) return
+  if (e.target.closest('.markup-text-editor, .text-edit-editor')) return
   closeEditor(true)
   const view = viewFromEvent(e)
   if (!view) return
   e.preventDefault()
+  if (tool === 'edittext') {
+    startTextEditAt(view, e)
+    return
+  }
   const p = toPagePoint(view, e)
   if (tool === 'text') {
     startTextEditor(view, p)

@@ -4,7 +4,7 @@ import { test, describe, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { installMocks, installNativeAPI, calls, resetCalls, fake } from './helpers/mocks.mjs'
 import {
-  makePdf, makeSharedFieldPdf, load, pageMarkers, containsMarker, pageContent, PDFName, PDFDict, PNG_DATA_URL,
+  makePdf, makeSharedFieldPdf, load, pageMarkers, containsMarker, pageContent, PDFName, PDFDict, PDFString, PNG_DATA_URL,
 } from './helpers/pdf.mjs'
 
 installMocks()
@@ -524,13 +524,21 @@ describe('opening', () => {
     assert.equal(appState.filePath, 'C:\\a.pdf')
   })
 
-  test('an already-signed PDF shows the "will remove it" notice', async () => {
-    // Build a PDF containing a /Sig-like dictionary (ByteRange + Contents).
+  test('an already-signed PDF lists its signature and asks the shell to check it', async () => {
     const bytes = await makePdf({ pages: 1 })
     const doc = await load(bytes)
-    doc.context.register(doc.context.obj({ Type: 'Sig', ByteRange: [0, 1, 2, 3], Contents: doc.context.obj([]) }))
+    const sigDict = doc.context.register(doc.context.obj({ Type: 'Sig', ByteRange: [0, 1, 2, 3], Contents: doc.context.obj([]) }))
+    const widget = doc.context.register(doc.context.obj({ FT: 'Sig', T: PDFString.of('Sig1'), V: sigDict, Subtype: 'Widget' }))
+    doc.catalog.set(PDFName.of('AcroForm'), doc.context.obj({ Fields: [widget] }))
+    const signed = await doc.save()
+    const asked = []
+    installNativeAPI({ verifySignatures: async (b, ranges) => (asked.push(ranges), [{ status: 'unknown', intact: true }]) })
     fake.pdfjs = pdfjsFor([0])
-    await engine.loadFromBytes('C:\\signed.pdf', await doc.save())
-    assert.match(calls.notices[0], /already has a digital signature/)
+    await engine.loadFromBytes('C:\\signed.pdf', signed)
+    assert.equal(appState.docSignatures.length, 1)
+    assert.equal(appState.docSignatures[0].fieldName, 'Sig1')
+    await new Promise((r) => setTimeout(r, 0))
+    assert.deepEqual(asked, [[[0, 1, 2, 3]]])
+    assert.equal(appState.docSignatures[0].check.status, 'unknown')
   })
 })

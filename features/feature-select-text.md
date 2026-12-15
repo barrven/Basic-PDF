@@ -94,7 +94,7 @@ Zoom already rebuilds the whole preview stack, so the text layer rebuilds with t
 
 ## What this is not
 
-- **Not OCR.** A scanned page with no real text stream has nothing to select.
+- **Scans need OCR first.** A scanned page with no real text stream has nothing to select until Edit → Recognize Text has run (`feature-ocr.md`).
 - **Not in-place text editing.** Overlay + copy is a display feature; mutating the PDF is a document-model feature.
 - Saved highlight / redact annotations are implemented — see `feature-annotate.md`. Find highlights remain session-only (see `feature-search-text.md`).
 - **Not cross-page selection.**
@@ -104,7 +104,7 @@ Zoom already rebuilds the whole preview stack, so the text layer rebuilds with t
 ## Follow-ons (not implemented)
 
 1. Cross-page selection via `TextLayerBuilder`.
-2. OCR for image-only scans.
+2. ~~OCR for image-only scans.~~ Done: `feature-ocr.md`.
 
 Find-in-page (`Ctrl/Cmd+F`) is implemented on top of this layer — see `feature-search-text.md`.
 

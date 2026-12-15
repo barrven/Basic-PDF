@@ -1,5 +1,5 @@
 import * as pdfjsLib from '../node_modules/pdfjs-dist/build/pdf.mjs'
-import { PRIMARY_SOURCE_ID } from './state.js'
+import { PRIMARY_SOURCE_ID, appState } from './state.js'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   '../node_modules/pdfjs-dist/build/pdf.worker.mjs',
@@ -76,7 +76,16 @@ export async function getPage(sourceId, originalIndex) {
   return await doc.getPage(originalIndex + 1)
 }
 
+// The page's text for the text layer, find and outline: OCR results for an
+// image-only page when there are any, otherwise the PDF's own text.
 export async function getPageTextContent(sourceId, originalIndex) {
+  const ocr = appState.ocrText?.[textContentKey(sourceId, originalIndex)]
+  if (ocr) return ocr
+  return getNativeTextContent(sourceId, originalIndex)
+}
+
+// The text stored in the PDF itself (never OCR results).
+export async function getNativeTextContent(sourceId, originalIndex) {
   const key = textContentKey(sourceId, originalIndex)
   const cached = textContentCache.get(key)
   if (cached) return cached

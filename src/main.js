@@ -1,7 +1,7 @@
 import { appState, dispatch, subscribe } from './state.js'
 import { initToolbar, updateToolbar, updatePageCounter, updateZoomLabel } from './toolbar.js'
 import { initSidebar, renderThumbnails, updateSelectionStyles, scrollFocusedIntoView } from './sidebar.js'
-import { initPreview, renderPreview, renderSignatureOverlays, renderAnnotationOverlays, scrollPreviewToFocused, whenPreviewIdle } from './preview.js'
+import { initPreview, refreshPageTextLayers, refreshTextLayersAt, renderPreview, renderSignatureOverlays, renderAnnotationOverlays, scrollPreviewToFocused, whenPreviewIdle } from './preview.js'
 import { initSignature } from './signature.js'
 import { initAnnotate } from './annotate.js'
 import { initShortcuts } from './shortcuts.js'
@@ -13,9 +13,13 @@ import { initFeedback } from './feedback.js'
 import { initShortcutsHelp } from './shortcuts-help.js'
 import { initMenubar, updateMenubar } from './menubar.js'
 import { initMarkup } from './markup.js'
+import { initTextEdit } from './text-edit-ui.js'
+import { isTextEdit } from './text-edit.js'
 import { initOutline } from './outline.js'
 import { initForms } from './forms.js'
 import { initIdentities } from './identities.js'
+import { initSecurityUi } from './security-ui.js'
+import { suggestOcrIfScanned } from './ocr.js'
 
 // ─────────── Toast ───────────
 
@@ -34,11 +38,20 @@ export function showToast(message, ms = 2000) {
 }
 
 // Persistent, dismissible banner under the toolbar (unlike a toast it stays).
-export function showNotice(message) {
+// action: optional { label, run } for a button in the banner.
+let noticeAction = null
+
+export function showNotice(message, action = null) {
   const bar = document.getElementById('notice-bar')
   const text = document.getElementById('notice-text')
   if (!bar || !text) return
   text.textContent = message
+  const btn = document.getElementById('notice-action')
+  noticeAction = action?.run || null
+  if (btn) {
+    btn.hidden = !action
+    btn.textContent = action?.label || ''
+  }
   bar.hidden = false
 }
 
@@ -86,6 +99,7 @@ let prevState = {
   pagesRef: null,
   signaturesRef: null,
   annotationsRef: null,
+  ocrTextRef: null,
   selectedPagesRef: null,
   focusedPage: -1,
   zoom: 'init',
@@ -95,6 +109,7 @@ let prevState = {
   selectedAnnotation: undefined,
   pagesLength: -1,
   redactCount: -1,
+  textEdits: new Map(),
 }
 
 function basename(p) {
@@ -130,18 +145,43 @@ export function render() {
   const selectedAnnotChanged = prevState.selectedAnnotation !== appState.selectedAnnotation
   const lengthChanged = prevState.pagesLength !== appState.pages.length
   const redactCount = appState.annotations.filter((a) => a.type === 'redact').length
+  const ocrChanged = prevState.ocrTextRef !== appState.ocrText
+  // Text edits by id → page and text; a change rebuilds those pages' text layers.
+  const textEdits = new Map()
+  for (const a of appState.annotations) {
+    if (isTextEdit(a)) textEdits.set(a.id, a.pageIndex + '\u0000' + a.text)
+  }
+  const editedPages = new Set()
+  for (const [id, v] of textEdits) {
+    if (prevState.textEdits.get(id) !== v) editedPages.add(Number(v.split('\u0000')[0]))
+  }
+  for (const [id, v] of prevState.textEdits) {
+    if (textEdits.get(id) !== v) editedPages.add(Number(v.split('\u0000')[0]))
+  }
 
   if (pagesChanged || fileChanged) {
     renderThumbnails().catch((e) => console.error(e))
   }
-  if (pagesChanged || fileChanged || redactCount !== prevState.redactCount) {
+  if (pagesChanged || fileChanged || ocrChanged || editedPages.size || redactCount !== prevState.redactCount) {
     onSearchDocumentChanged()
   }
   if (pagesChanged || zoomChanged || fileChanged) {
     renderPreview().catch((e) => console.error(e))
-  } else if (sigsChanged || selectedSigChanged || annotsChanged || selectedAnnotChanged) {
+  } else if (ocrChanged) {
+    // New OCR text: rebuild only the text layers of the pages it belongs to.
+    const prev = prevState.ocrTextRef || {}
+    const changed = new Set(Object.keys(appState.ocrText).filter((k) => appState.ocrText[k] !== prev[k]))
+    if (changed.size) refreshPageTextLayers(changed).catch((e) => console.error(e))
+  }
+  if (editedPages.size && !(pagesChanged || zoomChanged || fileChanged)) {
+    refreshTextLayersAt(editedPages).catch((e) => console.error(e))
+  }
+  if (!(pagesChanged || zoomChanged || fileChanged)) {
     if (sigsChanged || selectedSigChanged) renderSignatureOverlays()
     if (annotsChanged || selectedAnnotChanged) renderAnnotationOverlays()
+  }
+  if (fileChanged && appState.filePath) {
+    suggestOcrIfScanned().catch((e) => console.error(e))
   }
   if (focusedChanged && !pagesChanged && !zoomChanged && !fileChanged) {
     scrollPreviewToFocused()
@@ -170,6 +210,7 @@ export function render() {
     pagesRef: appState.pages,
     signaturesRef: appState.signatures,
     annotationsRef: appState.annotations,
+    ocrTextRef: appState.ocrText,
     selectedPagesRef: appState.selectedPages,
     focusedPage: appState.focusedPage,
     zoom: appState.zoom,
@@ -179,6 +220,7 @@ export function render() {
     selectedAnnotation: appState.selectedAnnotation,
     pagesLength: appState.pages.length,
     redactCount,
+    textEdits,
   }
 }
 
@@ -205,7 +247,10 @@ function init() {
   initOutline()
   initPreview()
   initMarkup()
+  initTextEdit()
   document.getElementById('notice-close')?.addEventListener('click', hideNotice)
+  document.getElementById('notice-action')?.addEventListener('click', () => noticeAction?.())
+  initSecurityUi()
   initForms()
   initIdentities()
   initSignature()

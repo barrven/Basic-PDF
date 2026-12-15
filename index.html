@@ -33,6 +33,7 @@
     <div id="markup-ribbon" hidden></div>
     <div id="notice-bar" hidden role="status">
       <span id="notice-text"></span>
+      <button type="button" id="notice-action" hidden></button>
       <button type="button" id="notice-close" aria-label="Dismiss" title="Dismiss">×</button>
     </div>
     <div id="workspace">
@@ -213,6 +214,43 @@
           <div class="modal-row">
             <div class="modal-spacer"></div>
             <button class="btn-primary" data-action="close-shortcuts-modal">OK</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="password-modal-backdrop" hidden>
+      <form id="password-modal" role="dialog" aria-modal="true" aria-labelledby="password-modal-title" autocomplete="off">
+        <div class="modal-header">
+          <h2 id="password-modal-title">Password required</h2>
+          <button type="button" class="modal-close" data-action="cancel-password" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body identity-form-body">
+          <p id="password-modal-message"></p>
+          <label class="identity-field">Password
+            <input id="password-input" type="password" autocomplete="off" />
+          </label>
+          <p id="password-modal-error" hidden>That password is not correct. Try again.</p>
+          <div class="modal-row">
+            <div class="modal-spacer"></div>
+            <button type="button" class="btn-secondary" data-action="cancel-password">Cancel</button>
+            <button type="submit" class="btn-primary">Open</button>
+          </div>
+        </div>
+      </form>
+    </div>
+    <div id="signatures-modal-backdrop" hidden>
+      <div id="signatures-modal" role="dialog" aria-modal="true" aria-labelledby="signatures-modal-title">
+        <div class="modal-header">
+          <h2 id="signatures-modal-title">Signatures and security</h2>
+          <button type="button" class="modal-close" data-action="close-signatures-modal" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body identity-form-body">
+          <ul id="signatures-list"></ul>
+          <p id="signatures-empty" hidden>This document has no digital signatures.</p>
+          <p id="signatures-security"></p>
+          <div class="modal-row">
+            <div class="modal-spacer"></div>
+            <button type="button" class="btn-primary" data-action="close-signatures-modal">OK</button>
           </div>
         </div>
       </div>

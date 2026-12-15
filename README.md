@@ -15,6 +15,7 @@ A lightweight desktop PDF editor built with Tauri (Rust + the system WebView) �
 - **Markup ribbon** (the Markup button): text, rectangle, ellipse, line and freehand drawing with a color and line-thickness picker, saved into the PDF
 - **Fill in forms**: text fields, checkboxes, radio buttons, dropdowns and list boxes in AcroForm PDFs; values are saved and the fields stay editable (XFA forms are not supported)
 - **Cryptographic signatures**: optionally sign a placed stamp with a certificate (self-signed, or imported from a `.p12` / `.pfx`); the file shows if it is changed afterwards. Keys are stored encrypted for your Windows account
+- **Recognize text on scanned pages** (Edit → Recognize Text (OCR)): image-only pages become selectable and searchable, and the recognized text is saved into the PDF. Runs entirely on your computer (English)
 - Find in document (Ctrl/Cmd+F) with match count, next/previous, and on-page highlights
 - **Outline view** in the sidebar (switch from Pages): the PDF's bookmarks, or headings detected from text size
 - Reorder pages by dragging thumbnails
@@ -102,12 +103,13 @@ The app is split between a Rust shell and a web renderer:
 - **Renderer** (`src/`) uses two PDF libraries with distinct roles:
   - [pdf.js](https://mozilla.github.io/pdf.js/) renders pages to `<canvas>` for on-screen display and builds a text layer for select, copy, and find.
   - [pdf-lib](https://pdf-lib.js.org/) assembles the final output document at save time — copying pages, applying rotations, writing form values, drawing highlights and markup, flattening redacted pages to images, embedding signature stamps, and reserving the placeholder the shell fills with the cryptographic signature.
+  - [tesseract.js](https://github.com/naptha/tesseract.js) recognizes text on scanned pages (Edit → Recognize Text), offline in a web worker with a bundled English model.
 
 State lives in a single store (`src/state.js`) mutated only through `dispatch(action)`, with a single `render()` function in `src/main.js` reacting to changes.
 
-The renderer has no bundler. Before each run or build, `src-tauri/scripts/assemble-frontend.mjs` copies it, with only the pdf.js and pdf-lib files it needs, into the folder Tauri serves.
+The renderer has no bundler. Before each run or build, `src-tauri/scripts/assemble-frontend.mjs` copies it, with only the pdf.js, pdf-lib and tesseract.js files it needs, into the folder Tauri serves.
 
-See `CLAUDE.md` for a full module-by-module breakdown and `src-tauri/README.md` for the shell. `features/features.md` is the functional specification; text-layer, find, and highlight/redaction details are in `features/feature-select-text.md`, `features/feature-search-text.md`, and `features/feature-annotate.md`. Forms and cryptographic signatures have their own notes: `features/feature-forms-plan.md` and `features/feature-digital-signature-guide.md` (each starts with an "As built" section).
+See `CLAUDE.md` for a full module-by-module breakdown and `src-tauri/README.md` for the shell. `features/features.md` is the functional specification; text-layer, find, and highlight/redaction details are in `features/feature-select-text.md`, `features/feature-search-text.md`, and `features/feature-annotate.md`. OCR is in `features/feature-ocr.md`. Forms and cryptographic signatures have their own notes: `features/feature-forms-plan.md` and `features/feature-digital-signature-guide.md` (each starts with an "As built" section).
 
 ## License
 

@@ -8,7 +8,8 @@ Functional specification of a desktop PDF editor, extracted from the current imp
 - Each file opens in its own top-level window; no single-instance restriction — multiple windows/files can be open at once.
 - Save in place, or Save As to a new path.
 - File menu actions beyond open/save: insert pages from another PDF, "Open Parent Folder" (reveals the file in the OS file manager), and "Copy File Path" (to the clipboard).
-- Opening a PDF that already carries a digital signature shows a dismissible notice that saving will remove it (saving rebuilds the file).
+- Password-protected PDFs (RC4 40/128-bit, AES-128, AES-256) open after a password prompt; a file with only an owner password opens without one. The author's restrictions (printing, copying text, editing, comments, form filling, page changes) are enforced unless the owner password was used, and saving keeps the same protection. See `features/feature-encrypted-signed.md`.
+- Opening a digitally signed PDF lists its signatures with their status (File → Signatures and Security…, and a banner). Filling in form fields and adding a digital signature are saved as an incremental update, so existing signatures stay valid; any other change asks first and then removes them.
 - Remembers the last-used folder across Open and Save As dialogs; falls back to the OS default if that folder no longer exists.
 - Close file / close window prompts to save when there are unsaved changes.
 - Tracks a "dirty" (unsaved changes) flag driven by document edits (page changes, signatures, annotations).
@@ -46,6 +47,7 @@ Functional specification of a desktop PDF editor, extracted from the current imp
 - Find UI shows current match index and total (e.g. "3 of 12") with a distinct "still counting" state while a large document is still being scanned, next/previous navigation with wrap-around, and on-page highlighting of matches.
 - Blank pages are skipped by search.
 - Search results exclude any text that is covered by a redaction.
+- OCR for scanned pages (Edit → Recognize Text): image-only pages get recognized English text, on the device, so they can be selected, copied, searched, highlighted and redacted like any other page. Saving writes that text into the file as an invisible layer. Opening a file whose first pages have no text suggests it.
 
 ## 5. Highlighting & redaction
 
@@ -76,7 +78,7 @@ Functional specification of a desktop PDF editor, extracted from the current imp
 
 ## 6b. Markup tools
 
-- A Markup ribbon, expanded from a toolbar button, holds: Highlight and Redact (act on selected text), Text, Rectangle, Ellipse, Line and Freehand draw (click/drag on a page), a color picker and a line-thickness picker, and the Signature button with its saved-signatures menu.
+- A Markup ribbon, expanded from a toolbar button, holds: Highlight and Redact (act on selected text), Edit text (change the document's own text, see `feature-edit-text.md`), Text, Rectangle, Ellipse, Line and Freehand draw (click/drag on a page), a color picker and a line-thickness picker, and the Signature button with its saved-signatures menu.
 - Text: click the page, type, click away to finish (Ctrl+Enter also finishes). Shapes and lines are stroke-only. Items can be selected by clicking and deleted with Delete/Backspace.
 - Markup is saved as real vector content in the PDF (text uses a standard Helvetica font, so characters outside Latin-1 are replaced with "?"). On a page that is flattened for redaction, markup is painted into the image.
 - Escape leaves the active tool. Markup follows page identity like other overlays and is covered by undo/redo.
@@ -86,6 +88,7 @@ Functional specification of a desktop PDF editor, extracted from the current imp
 - Fillable AcroForm fields are shown as live controls over the page: text (single and multi-line), checkbox, radio group, dropdown, list box. Read-only and hidden fields are not offered. XFA forms are detected and reported as unsupported.
 - Values are kept per field name (not per page) so they survive reorder, duplicate and delete, and are written into the saved PDF with refreshed appearances. The saved PDF's form stays editable.
 - Pages inserted from another PDF bring their own fields.
+- Fields with Acrobat formats are reformatted when you leave them: dates (`12/14/26` → the field's own format, e.g. `December 14, 2026`), times, numbers and currency, percentages, ZIP / phone / SSN and custom masks. Entries that don't fit the format, or fall outside the field's allowed range, are rejected with a message and the previous value is restored. Required fields are outlined in red while empty.
 - A page that is both filled in and redacted is flattened with the entered values visible; its fields are no longer live afterwards. A field covered by a redaction is hidden in the preview.
 - Deleting a page never carries that page's content into the file through a field shared with a kept page.
 
@@ -115,7 +118,8 @@ Open, Save, Save As, Undo, Redo, Find, Highlight-selection, Rotate left/right, S
 ## 11. Explicitly out of scope today (candidate future features)
 
 Not implemented in the current app; worth considering when exploring a new design, but not required for parity:
-- Editing existing PDF text or images; OCR for scanned pages.
+- Editing existing PDF text or images.
+- OCR in languages other than English.
 - Markup beyond the listed tools: arrows, sticky notes/comments, fonts and sizes other than the default, moving or resizing a shape after it is drawn, highlight color presets.
 - Saving highlights/redactions as standard PDF annotation objects (they are burned into page content).
 - Flatten-on-save for form fields; XFA forms.

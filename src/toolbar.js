@@ -1,4 +1,6 @@
-import { appState, dispatch, createPageEntry, normalizeRotation, unrotatedPageSize } from './state.js'
+import { appState, dispatch, createPageEntry, normalizeRotation, unrotatedPageSize, isAllowed } from './state.js'
+import { openProtected } from './pdf-engine.js'
+import { PERMISSION_DENIED } from './security-text.js'
 import { withDocumentLoading } from './main.js'
 import { addPdfSource } from './renderer.js'
 import { showSignatureModal, toggleSigPopover } from './signature.js'
@@ -12,6 +14,7 @@ const ICONS = {
   highlight: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3l4 4-5 5H5V9z"/><path d="M3 14h10"/></svg>`,
   redact: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="12" height="6" fill="currentColor"/></svg>`,
   text: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4V3h10v1M8 3v10M6 13h4"/></svg>`,
+  edittext: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4V3h7v1M5.5 3v8M4 11h3"/><path d="M9 14l.5-2 4-4 1.5 1.5-4 4z"/></svg>`,
   rect: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="7" height="7"/><circle cx="10.5" cy="5.5" r="3.5"/></svg>`,
   ellipse: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="8" cy="8" rx="6" ry="4.5"/></svg>`,
   line: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13L13 3"/></svg>`,
@@ -46,6 +49,7 @@ function makeSep() {
 const MARKUP_TOOLS = [
   { kind: 'action', action: 'markup-highlight', label: 'Highlight', icon: 'highlight', title: 'Highlight selected text (Ctrl/Cmd+H)' },
   { kind: 'action', action: 'markup-redact', label: 'Redact', icon: 'redact', title: 'Redact selected text' },
+  { kind: 'tool', tool: 'edittext', label: 'Edit text', icon: 'edittext', title: 'Edit the document\'s text: click a line, retype it, press Enter' },
   { kind: 'tool', tool: 'text', label: 'Text', icon: 'text', title: 'Add text: click the page, type, then click away (Ctrl+Enter also finishes)' },
   { kind: 'tool', tool: 'rect', label: 'Rectangle', icon: 'rect', title: 'Draw a rectangle' },
   { kind: 'tool', tool: 'ellipse', label: 'Ellipse', icon: 'ellipse', title: 'Draw an ellipse' },
@@ -199,21 +203,31 @@ async function onToolbarClick(e) {
 
 export async function insertPdfFile() {
   if (appState.loading) return
+  if (!isAllowed('assemble')) {
+    showToast(PERMISSION_DENIED.assemble, 4000)
+    return
+  }
   const result = await window.nativeAPI.openFile()
   if (!result) return
   try {
     await withDocumentLoading(() => insertPdfFromOpenResult(result))
   } catch (err) {
     console.error(err)
-    showErrorModal('Could not insert this PDF. It may be corrupt or not a valid PDF.')
+    showErrorModal(err?.userMessage || 'Could not insert this PDF. It may be corrupt or not a valid PDF.')
   }
 }
 
 async function insertPdfFromOpenResult(result) {
   const { PDFDocument } = await import('../node_modules/pdf-lib/dist/pdf-lib.esm.js')
 
+  // A password-protected file is decrypted first; its pages join this
+  // document (and take on this document's protection, if any, when saved).
+  const opened = await openProtected(result.buffer, (result.path || '').split(/[\\/]/).pop())
+  if (!opened) return
+  const bytes = opened.bytes
+
   // Validate the file is a real PDF and get its page count.
-  const insertedDoc = await PDFDocument.load(result.buffer, { ignoreEncryption: true })
+  const insertedDoc = await PDFDocument.load(bytes, { ignoreEncryption: true })
   const insertCount = insertedDoc.getPageCount()
   if (insertCount === 0) return
 
@@ -221,7 +235,7 @@ async function insertPdfFromOpenResult(result) {
   // across sources at save time, so we avoid re-encoding the primary bytes
   // on every insert.
   const sourceId = `inserted-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  const insertedPdfJs = await addPdfSource(sourceId, result.buffer)
+  const insertedPdfJs = await addPdfSource(sourceId, bytes)
 
   const forms = await detectForms(sourceId)
   if (forms.xfa) showToast("The inserted PDF has an XFA form, which isn't supported. Its fields can't be filled.", 4500)
@@ -252,7 +266,7 @@ async function insertPdfFromOpenResult(result) {
   dispatch({
     type: 'INSERT_PAGES',
     sourceId,
-    sourceBytes: result.buffer,
+    sourceBytes: bytes,
     formFields: forms.fields,
     pages: newPages,
     focusedPage: insertAt,

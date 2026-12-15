@@ -1,5 +1,6 @@
 import { appState, dispatch } from './state.js'
 import { getPage, getPageTextContent } from './renderer.js'
+import { applyTextEdits, textEditsOn } from './text-edit.js'
 import { filterHitsCoveredByRedactions } from './annotate.js'
 import {
   scrollPreviewToFocused,
@@ -172,7 +173,10 @@ async function runSearch() {
     const entry = pages[i]
     if (entry.originalIndex === -1) continue
     try {
-      const textContent = await getPageTextContent(entry.sourceId, entry.originalIndex)
+      const textContent = applyTextEdits(
+        await getPageTextContent(entry.sourceId, entry.originalIndex),
+        textEditsOn(appState.annotations, i),
+      )
       if (gen !== searchGen) return
       let hits = findHitsInItems(textContent.items || [], query, entry, i)
       if (hits.length && appState.annotations.some((a) => a.type === 'redact' && a.pageIndex === i)) {
