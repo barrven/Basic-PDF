@@ -1,6 +1,7 @@
 import { renderFormLayer, applyFormRedactionLocks } from './forms.js'
 import { TextLayer } from '../node_modules/pdfjs-dist/build/pdf.mjs'
 import { appState, dispatch } from './state.js'
+import { applyTextEdits, textEditsOn } from './text-edit.js'
 import { getPage, getPageTextContent, drawBlankPlaceholder, PAGE_SIZE_A4, visualPageSize, scheduleRender, RENDER_PRIORITY } from './renderer.js'
 import { handlePlacementClick, handlePlacementMove, isPlacing, exitPlacementMode } from './signature.js'
 import { snapZoom } from './zoom.js'
@@ -541,6 +542,7 @@ async function renderPageTextLayer(view, viewport, token, entry) {
     let textContent
     try {
       textContent = await getPageTextContent(entry.sourceId, entry.originalIndex)
+      textContent = applyTextEdits(textContent, textEditsOn(appState.annotations, view.index))
     } catch (err) {
       if (token !== lastRenderToken || isTextLayerCancel(err)) return
       console.error('text content failed', err)
@@ -581,12 +583,21 @@ async function renderPageTextLayer(view, viewport, token, entry) {
 // results arrived). keys: Set of `${sourceId}:${originalIndex}`. The canvas is
 // left alone; pages not rendered yet pick the new text up when they paint.
 export async function refreshPageTextLayers(keys) {
+  return refreshTextLayersWhere((view, entry) => keys.has(entry.sourceId + ':' + entry.originalIndex))
+}
+
+// Same, for pages by index in appState.pages (their text edits changed).
+export async function refreshTextLayersAt(indices) {
+  return refreshTextLayersWhere((view) => indices.has(view.index))
+}
+
+async function refreshTextLayersWhere(wanted) {
   const token = lastRenderToken
   for (const view of pageViews) {
     if (!view || view.renderedToken !== token) continue
     const entry = appState.pages[view.index]
     if (!entry || entry.originalIndex === -1) continue
-    if (!keys.has(entry.sourceId + ':' + entry.originalIndex)) continue
+    if (!wanted(view, entry)) continue
     try {
       const page = await getPage(entry.sourceId, entry.originalIndex)
       if (token !== lastRenderToken) return
