@@ -34,6 +34,9 @@ async function loadPdfSource(sourceId, bytes) {
     standardFontDataUrl: STANDARD_FONT_DATA_URL,
     // Fetch CMaps and standard fonts on the main thread, not in the worker.
     useWorkerFetch: false,
+    // Lay out XFA forms (src/xfa.js) for the opened file. Inserted files keep
+    // their page content: XFA pages cannot be merged into another document.
+    enableXfa: sourceId === PRIMARY_SOURCE_ID,
   })
   const doc = await loadingTask.promise
   pdfDocs.set(sourceId, doc)

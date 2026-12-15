@@ -90,3 +90,33 @@ export function pageContent(page) {
   }
   return parts.join('\n')
 }
+
+// A pure XFA form: one "Please wait" placeholder page in the PDF, and an XFA
+// template with a text field `Name` and a checkbox `Agree`, whose data says
+// `name` / `agree` (1 = on).
+export async function makeXfaPdf({ name = 'Alice', agree = 0 } = {}) {
+  const doc = await PDFDocument.create()
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  doc.addPage([612, 792]).drawText('Please wait...', { x: 72, y: 700, size: 24, font })
+  const template = `<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/">
+<subform name="form1" layout="tb" locale="en_US">
+<pageSet><pageArea name="Page1"><contentArea x="0.25in" y="0.25in" w="8in" h="10.5in"/><medium stock="letter" short="8.5in" long="11in"/></pageArea></pageSet>
+<subform w="8in" h="10in">
+<field name="Name" x="1in" y="1in" w="3in" h="0.3in"><ui><textEdit/></ui><font typeface="Helvetica"/></field>
+<field name="Agree" x="1in" y="2in" w="0.3in" h="0.3in"><ui><checkButton/></ui><items><integer>1</integer><integer>0</integer></items></field>
+</subform>
+</subform>
+</template>`
+  const datasets = `<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"><xfa:data><form1><Name>${name}</Name><Agree>${agree}</Agree></form1></xfa:data></xfa:datasets>`
+  const stream = (xml) => doc.context.register(doc.context.stream(new TextEncoder().encode(xml)))
+  const xfa = doc.context.obj([
+    PDFString.of('xdp:xdp'), stream('<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">'),
+    PDFString.of('template'), stream(template),
+    PDFString.of('datasets'), stream(datasets),
+    PDFString.of('</xdp:xdp>'), stream('</xdp:xdp>'),
+  ])
+  doc.catalog.set(PDFName.of('AcroForm'), doc.context.obj({ Fields: [], XFA: xfa }))
+  // Dynamic XFA: viewers must lay the form out instead of showing the page.
+  doc.catalog.set(PDFName.of('NeedsRendering'), doc.context.obj(true))
+  return doc.save()
+}

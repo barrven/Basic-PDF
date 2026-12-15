@@ -1,7 +1,7 @@
 import { appState, dispatch, subscribe } from './state.js'
 import { initToolbar, updateToolbar, updatePageCounter, updateZoomLabel } from './toolbar.js'
 import { initSidebar, renderThumbnails, updateSelectionStyles, scrollFocusedIntoView } from './sidebar.js'
-import { initPreview, refreshPageTextLayers, refreshTextLayersAt, renderPreview, renderSignatureOverlays, renderAnnotationOverlays, scrollPreviewToFocused, whenPreviewIdle } from './preview.js'
+import { initPreview, refreshXfaLayers, refreshPageTextLayers, refreshTextLayersAt, renderPreview, renderSignatureOverlays, renderAnnotationOverlays, scrollPreviewToFocused, whenPreviewIdle } from './preview.js'
 import { initSignature } from './signature.js'
 import { initAnnotate } from './annotate.js'
 import { initShortcuts } from './shortcuts.js'
@@ -20,6 +20,7 @@ import { initForms } from './forms.js'
 import { initIdentities } from './identities.js'
 import { initSecurityUi } from './security-ui.js'
 import { suggestOcrIfScanned } from './ocr.js'
+import { xfaValuesNeedRedraw } from './xfa.js'
 
 // ─────────── Toast ───────────
 
@@ -100,6 +101,7 @@ let prevState = {
   signaturesRef: null,
   annotationsRef: null,
   ocrTextRef: null,
+  fieldValuesRef: null,
   selectedPagesRef: null,
   focusedPage: -1,
   zoom: 'init',
@@ -176,6 +178,11 @@ export function render() {
   if (editedPages.size && !(pagesChanged || zoomChanged || fileChanged)) {
     refreshTextLayersAt(editedPages).catch((e) => console.error(e))
   }
+  if (!(pagesChanged || zoomChanged || fileChanged) && appState.xfa &&
+      xfaValuesNeedRedraw(prevState.fieldValuesRef, appState.fieldValues)) {
+    // Undo / redo of an XFA field: the form on screen shows the old value.
+    refreshXfaLayers().catch((e) => console.error(e))
+  }
   if (!(pagesChanged || zoomChanged || fileChanged)) {
     if (sigsChanged || selectedSigChanged) renderSignatureOverlays()
     if (annotsChanged || selectedAnnotChanged) renderAnnotationOverlays()
@@ -211,6 +218,7 @@ export function render() {
     signaturesRef: appState.signatures,
     annotationsRef: appState.annotations,
     ocrTextRef: appState.ocrText,
+    fieldValuesRef: appState.fieldValues,
     selectedPagesRef: appState.selectedPages,
     focusedPage: appState.focusedPage,
     zoom: appState.zoom,

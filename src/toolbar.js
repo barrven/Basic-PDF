@@ -238,7 +238,7 @@ async function insertPdfFromOpenResult(result) {
   const insertedPdfJs = await addPdfSource(sourceId, bytes)
 
   const forms = await detectForms(sourceId)
-  if (forms.xfa) showToast("The inserted PDF has an XFA form, which isn't supported. Its fields can't be filled.", 4500)
+  if (forms.xfa) showToast('The inserted PDF is an XFA form. Its pages are inserted as stored in the file, without the form.', 5000)
 
   const insertAt = appState.focusedPage + 1
   const insertedEntries = []

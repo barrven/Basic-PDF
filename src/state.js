@@ -178,6 +178,10 @@ export const appState = {
   annotations: [],
   // Fillable form widgets: `${sourceId}:${originalIndex}` -> true (per source page).
   formFields: {},
+  // True when the open file is an XFA form (src/xfa.js): its pages are shown as
+  // the HTML pdf.js builds from the form, its fields can be filled, and
+  // everything else that changes the document is refused (XFA_BLOCKED).
+  xfa: false,
   // User edits to form fields: `${sourceId}:${fieldName}` -> value.
   fieldValues: {},
   // Text recognized by OCR on image-only pages, per source page:
@@ -223,6 +227,18 @@ export function permissionFor(action) {
     default:
       return null
   }
+}
+
+// Edits an XFA document cannot take: its pages are built from the form's XML,
+// so only field values (SET_FIELD_VALUE) can be saved back into it.
+const XFA_BLOCKED = new Set([
+  'INSERT_PAGES', 'SET_PAGE_ORDER', 'SET_ROTATION', 'ADD_SIGNATURE', 'ADD_ANNOTATION', 'SET_OCR_TEXT',
+])
+
+export function xfaBlocks(action) {
+  if (!appState.xfa) return false
+  if (XFA_BLOCKED.has(action.type)) return true
+  return action.type === 'SET_PLACEMENT_SIG' && !!action.dataUrl
 }
 
 let permissionDeniedHandler = null
@@ -276,6 +292,10 @@ function pushHistory() {
 }
 
 export function dispatch(action) {
+  if (xfaBlocks(action)) {
+    try { permissionDeniedHandler?.('xfa', action) } catch (err) { console.error(err) }
+    return
+  }
   const needed = permissionFor(action)
   if (needed && !isAllowed(needed)) {
     try { permissionDeniedHandler?.(needed, action) } catch (err) { console.error(err) }
@@ -297,6 +317,7 @@ export function dispatch(action) {
       appState.signatures = []
       appState.annotations = []
       appState.formFields = action.formFields || {}
+      appState.xfa = !!action.xfa
       appState.fieldValues = {}
       appState.ocrText = {}
       appState.selectedPages = action.pages.length > 0 ? new Set([0]) : new Set()
@@ -325,6 +346,7 @@ export function dispatch(action) {
       appState.signatures = []
       appState.annotations = []
       appState.formFields = {}
+      appState.xfa = false
       appState.fieldValues = {}
       appState.ocrText = {}
       appState.selectedPages = new Set()

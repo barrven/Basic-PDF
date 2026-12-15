@@ -6,7 +6,7 @@ import { mock } from 'node:test'
 
 const src = (name) => new URL(`../../src/${name}`, import.meta.url).href
 
-export const calls = { toasts: [], errors: [], notices: [], saved: [], signed: [], passwordPrompts: [], confirms: [] }
+export const calls = { toasts: [], errors: [], notices: [], saved: [], signed: [], passwordPrompts: [], confirms: [], xfaRenders: [] }
 
 const noop = () => {}
 
@@ -30,7 +30,7 @@ export function installMocks() {
       setPrimarySource: async () => fake.pdfjs,
       addPdfSource: noop,
       clearPdfSources: noop,
-      getPdfDoc: () => null,
+      getPdfDoc: () => fake.pdfjs,
       getPdfDocFor: () => fake.pdfjs,
       getPdfDocBytes: () => null,
       getPage: async () => null,
@@ -53,7 +53,7 @@ export function installMocks() {
     'textLayerFromSelection', 'getPageViewByIndex', 'textSelectionIsActive', 'textSelectionIsNonCollapsed',
     'selectAllTextInActiveLayer', 'applyFindHighlights', 'applyFindHighlightsForPage', 'setCurrentFindHighlight',
     'scrollCurrentFindMatchIntoView', 'clearFindHighlights', 'renderSignatureOverlays', 'renderAnnotationOverlays',
-    'scrollPreviewToFocused', 'refreshPageTextLayers', 'refreshTextLayersAt', 'getCurrentScale', 'getCurrentPageDimensions', 'cancelPlacementOnEscape',
+    'scrollPreviewToFocused', 'refreshPageTextLayers', 'refreshTextLayersAt', 'refreshXfaLayers', 'getCurrentScale', 'getCurrentPageDimensions', 'cancelPlacementOnEscape',
   ]
   mock.module(src('preview.js'), {
     exports: Object.fromEntries(previewStubs.map((n) => [n, noop])),
@@ -81,6 +81,8 @@ export function installMocks() {
   // annotate.js only needs pdf.js' 2x3 matrix multiply.
   mock.module(new URL('../../node_modules/pdfjs-dist/build/pdf.mjs', import.meta.url).href, {
     exports: {
+      // xfa.js lays XFA pages out with it; tests only look at what it was given.
+      XfaLayer: { render: (params) => calls.xfaRenders.push(params) },
       Util: {
         transform: (m1, m2) => [
           m1[0] * m2[0] + m1[2] * m2[1],

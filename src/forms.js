@@ -43,6 +43,14 @@ export async function detectForms(sourceId) {
   try {
     xfa = !!doc.isPureXfa
   } catch {}
+  // An inserted file is opened without XFA layout, so isPureXfa is false there:
+  // an XFA form with no AcroForm fields still shows in the document info.
+  if (!xfa) {
+    try {
+      const info = (await doc.getMetadata())?.info
+      xfa = !!(info?.IsXFAPresent && !info?.IsAcroFormPresent)
+    } catch {}
+  }
   if (xfa) return { fields: {}, xfa: true }
   let objects = null
   try {

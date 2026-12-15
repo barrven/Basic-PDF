@@ -2073,6 +2073,8 @@ body.text-select-armed .preview-page .textLayer {
     page-break-after: always;
   }
   #print-root .print-page:last-child { break-after: auto; page-break-after: auto; }
+  /* XFA pages are HTML at the page's own size (src/xfa.js). */
+  #print-root .print-xfa { position: relative; overflow: hidden; background: #fff; }
 }
 
 /* ─────────── Send feedback ─────────── */
@@ -2147,4 +2149,21 @@ body.text-select-armed .preview-page .textLayer {
 
 #feedback-status[data-kind="error"] {
   color: var(--error);
+}
+
+/* ─────────── XFA forms (src/xfa.js, src/xfa.css) ─────────── */
+
+.preview-page .xfa-host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 5;
+  color: #000;
+}
+
+.thumbnail-item .thumb-xfa {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+  color: #000;
 }

@@ -85,7 +85,7 @@ Functional specification of a desktop PDF editor, extracted from the current imp
 
 ## 6c. Form filling
 
-- Fillable AcroForm fields are shown as live controls over the page: text (single and multi-line), checkbox, radio group, dropdown, list box. Read-only and hidden fields are not offered. XFA forms are detected and reported as unsupported.
+- Fillable AcroForm fields are shown as live controls over the page: text (single and multi-line), checkbox, radio group, dropdown, list box. Read-only and hidden fields are not offered. XFA forms (for example forms made with Adobe LiveCycle Designer) are shown as the form's own pages instead of the "Please wait..." placeholder; their fields can be filled, printed and saved, and other edits are turned off (`feature-xfa.md`).
 - Values are kept per field name (not per page) so they survive reorder, duplicate and delete, and are written into the saved PDF with refreshed appearances. The saved PDF's form stays editable.
 - Pages inserted from another PDF bring their own fields.
 - Fields with Acrobat formats are reformatted when you leave them: dates (`12/14/26` → the field's own format, e.g. `December 14, 2026`), times, numbers and currency, percentages, ZIP / phone / SSN and custom masks. Entries that don't fit the format, or fall outside the field's allowed range, are rejected with a warning dialog, the previous value is restored and the cursor goes back to the field. Date fields have a calendar button for picking a day. Required fields are outlined in red while empty.
@@ -122,7 +122,7 @@ Not implemented in the current app; worth considering when exploring a new desig
 - OCR in languages other than English.
 - Markup beyond the listed tools: arrows, sticky notes/comments, fonts and sizes other than the default, moving or resizing a shape after it is drawn, highlight color presets.
 - Saving highlights/redactions as standard PDF annotation objects (they are burned into page content).
-- Flatten-on-save for form fields; XFA forms.
+- Flatten-on-save for form fields; running XFA form scripts.
 - Multiple cryptographic signatures, timestamping, revocation checking, preserving an existing signature when saving.
 - Drag-and-drop of a PDF onto the window.
 - An in-app settings/preferences panel (currently no dedicated settings UI beyond theme).

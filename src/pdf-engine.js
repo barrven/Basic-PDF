@@ -4,7 +4,7 @@ import {
   setFontAndSize, setTextMatrix, showText,
 } from '../node_modules/pdf-lib/dist/pdf-lib.esm.js'
 import { appState, dispatch, PRIMARY_SOURCE_ID, createPageEntry, normalizeRotation, unrotatedPageSize } from './state.js'
-import { setPrimarySource, clearPdfSources, openIsolatedPdf } from './renderer.js'
+import { setPrimarySource, clearPdfSources, openIsolatedPdf, getPdfDoc, getPage } from './renderer.js'
 import { showToast, showErrorModal, hideNotice, withDocumentLoading } from './main.js'
 import { addSignaturePlaceholder, readDocumentSignatures, clearSignatures, SIGNED_SAVE_OPTIONS } from './pdf-signature.js'
 import { decryptPdf, encryptPdfBytes, FULL_PERMISSIONS } from './pdf-crypto.js'
@@ -16,6 +16,7 @@ import { applyFieldValues, rebuildAcroForm, stripWidgetPageRefs } from './forms-
 import { isMarkup, embedMarkupFont, drawMarkupOnPdfPage, drawMarkupOnCanvas } from './markup-save.js'
 import { textEditsOn, applyTextEdits, isTextEdit } from './text-edit.js'
 import { applyTextEditsToPdfPage, drawTextEditsOnCanvas } from './text-edit-save.js'
+import { saveXfaDocument, renderXfaPage, resetXfaEditing } from './xfa.js'
 
 const HIGHLIGHT_RGB = { r: 1, g: 229 / 255, b: 102 / 255 }
 
@@ -164,6 +165,10 @@ export async function loadFromBytes(filePath, bytes) {
       }))
     }
     const forms = await detectForms(PRIMARY_SOURCE_ID)
+    // pdf.js could lay the XFA form out: show and fill that instead of the
+    // placeholder page the file carries for other viewers.
+    const xfa = !!pdfDoc.isPureXfa
+    resetXfaEditing()
     dispatch({
       type: 'OPEN_FILE',
       path: filePath,
@@ -176,10 +181,13 @@ export async function loadFromBytes(filePath, bytes) {
       emptySignatureFields: sigInfo.emptyFields.length,
       pages,
       formFields: forms.fields,
+      xfa,
     })
     checkDocumentSignatures()
-    if (forms.xfa) {
-      showToast("This PDF uses an XFA form, which isn't supported. Its fields can't be filled.", 4500)
+    if (xfa) {
+      showToast('This is an XFA form. You can fill in and save its fields; other edits are turned off.', 5000)
+    } else if (forms.xfa) {
+      showToast("This PDF uses an XFA form that Basic PDF can't show. Its fields can't be filled.", 4500)
     }
     return true
   } catch (err) {
@@ -652,6 +660,8 @@ function signatureMeta(sig) {
 // the only changes are form entries and at most one digital signature.
 export function canSaveIncrementally() {
   if (!appState.originalBytes) return false
+  // XFA saves always append the form data to the file (saveXfaDocument).
+  if (appState.xfa) return true
   if (Object.keys(appState.sources).length) return false
   if (appState.annotations.length) return false
   if (Object.keys(appState.ocrText || {}).length) return false
@@ -692,6 +702,7 @@ async function buildIncrementalBytes() {
 // document is encrypted again (before signing, so the signature covers the
 // encrypted file).
 async function buildOutputBytes() {
+  if (appState.xfa) return saveXfaDocument(getPdfDoc())
   if (appState.docSignatures.length && canSaveIncrementally()) return buildIncrementalBytes()
   const newDoc = await buildOutputDoc()
   const sig = pendingDigitalSignature()
@@ -821,6 +832,10 @@ export async function printDocument() {
     return
   }
   commitActiveField()
+  if (appState.xfa) {
+    await printXfaDocument()
+    return
+  }
   let root = null
   const urls = []
   const cleanup = () => {
@@ -879,5 +894,39 @@ export async function printDocument() {
   } finally {
     cancelBtn?.removeEventListener('click', onCancel)
     if (cancelBtn) cancelBtn.hidden = true
+  }
+}
+
+// An XFA form prints its laid-out HTML: one page box per form page, at the
+// page's size in points (1pt = 4/3 CSS px), with the current field values.
+async function printXfaDocument() {
+  const pdfDoc = getPdfDoc()
+  let root = null
+  const cleanup = () => {
+    root?.remove()
+    root = null
+  }
+  try {
+    await withDocumentLoading(async () => {
+      root = document.createElement('div')
+      root.id = 'print-root'
+      document.body.appendChild(root)
+      for (const entry of appState.pages) {
+        const page = await getPage(entry.sourceId, entry.originalIndex)
+        const viewport = page.getViewport({ scale: 4 / 3 })
+        const box = document.createElement('div')
+        box.className = 'print-page print-xfa'
+        box.style.width = `${viewport.width}px`
+        box.style.height = `${viewport.height}px`
+        root.appendChild(box)
+        await renderXfaPage(box, page, viewport, pdfDoc, 'print')
+      }
+    }, 'Preparing to print…')
+    window.addEventListener('afterprint', cleanup, { once: true })
+    window.print()
+  } catch (err) {
+    cleanup()
+    console.error(err)
+    showErrorModal('Print failed: ' + (err && err.message ? err.message : String(err)))
   }
 }

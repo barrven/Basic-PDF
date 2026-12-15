@@ -2,7 +2,8 @@ import { renderFormLayer, applyFormRedactionLocks } from './forms.js'
 import { TextLayer } from '../node_modules/pdfjs-dist/build/pdf.mjs'
 import { appState, dispatch } from './state.js'
 import { applyTextEdits, textEditsOn } from './text-edit.js'
-import { getPage, getPageTextContent, drawBlankPlaceholder, PAGE_SIZE_A4, visualPageSize, scheduleRender, RENDER_PRIORITY } from './renderer.js'
+import { renderXfaPage, endXfaEditGesture } from './xfa.js'
+import { getPage, getPdfDocFor, getPageTextContent, drawBlankPlaceholder, PAGE_SIZE_A4, visualPageSize, scheduleRender, RENDER_PRIORITY } from './renderer.js'
 import { handlePlacementClick, handlePlacementMove, isPlacing, exitPlacementMode } from './signature.js'
 import { snapZoom } from './zoom.js'
 
@@ -32,6 +33,11 @@ export function initPreview() {
     } else {
       textPointerDown = null
     }
+  })
+
+  // Leaving an XFA field ends its undo step (src/xfa.js).
+  pane.addEventListener('focusout', (e) => {
+    if (e.target.closest?.('.xfa-host')) endXfaEditGesture()
   })
 
   document.addEventListener('pointerup', () => {
@@ -293,6 +299,7 @@ function evictDistantPages() {
     view.textLayer = null
     view.textLayerEl.replaceChildren()
     view.formLayer?.replaceChildren()
+    view.xfaLayer?.replaceChildren()
     view.canvas.width = 0
     view.canvas.height = 0
     view.renderedToken = -1
@@ -425,6 +432,15 @@ async function renderPreviewInner() {
     overlay.className = 'signature-overlay-layer'
     el.appendChild(overlay)
 
+    // XFA form pages: the form's HTML, on top of everything (src/xfa.js).
+    let xfaLayer = null
+    if (appState.xfa) {
+      el.classList.add('is-xfa')
+      xfaLayer = document.createElement('div')
+      xfaLayer.className = 'xfa-host'
+      el.appendChild(xfaLayer)
+    }
+
     host.appendChild(el)
     pageViews.push({
       index: i,
@@ -437,6 +453,7 @@ async function renderPreviewInner() {
       redactLayer,
       formLayer,
       overlay,
+      xfaLayer,
       scale,
       pdfWidth: size.width,
       pdfHeight: size.height,
@@ -486,6 +503,15 @@ async function renderPageCanvas(index, token) {
     const page = await getPage(entry.sourceId, entry.originalIndex)
     if (token !== lastRenderToken) return
     const viewport = page.getViewport({ scale: view.scale, rotation: entry.rotation })
+    if (view.xfaLayer) {
+      // The page content is only the placeholder; the form is the page.
+      await renderXfaPage(view.xfaLayer, page, viewport, getPdfDocFor(entry.sourceId))
+      if (token !== lastRenderToken) return
+      view.renderedToken = token
+      markTextLayerPainted(view)
+      evictDistantPages()
+      return
+    }
     const offscreen = document.createElement('canvas')
     offscreen.width = Math.floor(viewport.width)
     offscreen.height = Math.floor(viewport.height)
@@ -1145,4 +1171,19 @@ export function cancelPlacementOnEscape() {
     return true
   }
   return false
+}
+
+// Draw the XFA form of every rendered page again with appState.fieldValues
+// (after undo / redo). Pages not rendered yet read the values when they paint.
+export async function refreshXfaLayers() {
+  const token = lastRenderToken
+  for (const view of pageViews) {
+    if (!view?.xfaLayer || view.renderedToken !== token) continue
+    const entry = appState.pages[view.index]
+    if (!entry || entry.originalIndex < 0) continue
+    const page = await getPage(entry.sourceId, entry.originalIndex)
+    if (token !== lastRenderToken) return
+    const viewport = page.getViewport({ scale: view.scale, rotation: entry.rotation })
+    await renderXfaPage(view.xfaLayer, page, viewport, getPdfDocFor(entry.sourceId))
+  }
 }

@@ -502,11 +502,40 @@ describe('opening', () => {
     assert.deepEqual(appState.formFields, { 'primary:1': true, 'primary:2': true })
   })
 
-  test('an XFA form gets a warning and no fields', async () => {
-    fake.pdfjs = pdfjsFor([0], { f: [{ type: 'text', page: 0 }] }, true)
+  test('an XFA form opens in XFA mode, with no AcroForm fields', async () => {
+    fake.pdfjs = pdfjsFor([0, 0], { f: [{ type: 'text', page: 0 }] }, true)
     await engine.loadFromBytes('C:\\a.pdf', await makePdf({ pages: 1 }))
+    assert.equal(appState.xfa, true)
+    // The pages are the form's (pdf.js), not the placeholder page pdf-lib sees.
+    assert.equal(appState.pages.length, 2)
     assert.deepEqual(appState.formFields, {})
-    assert.match(calls.toasts.at(-1), /XFA/)
+    assert.match(calls.toasts.at(-1), /XFA form/)
+  })
+
+  test('an XFA form pdf.js cannot lay out gets a warning', async () => {
+    fake.pdfjs = { ...pdfjsFor([0]), getMetadata: async () => ({ info: { IsXFAPresent: true, IsAcroFormPresent: false } }) }
+    await engine.loadFromBytes('C:\\a.pdf', await makePdf({ pages: 1 }))
+    assert.equal(appState.xfa, false)
+    assert.match(calls.toasts.at(-1), /can't show/)
+  })
+
+  test('saving an XFA form hands pdf.js the field values and writes what it returns', async () => {
+    const stored = new Map()
+    const saved = new Uint8Array([1, 2, 3])
+    fake.pdfjs = {
+      ...pdfjsFor([0], null, true),
+      annotationStorage: { setValue: (id, v) => stored.set(id, v.value), getValue: (id, d) => d },
+      saveDocument: async () => saved,
+    }
+    await engine.loadFromBytes('C:\\a.pdf', await makePdf({ pages: 1 }))
+    dispatch({ type: 'SET_FIELD_VALUE', key: 'xfa:Name22', value: 'Bob', history: true })
+    assert.equal(appState.dirty, true)
+    resetCalls()
+    await engine.saveDocument('C:\\a.pdf')
+    assert.deepEqual(calls.errors, [])
+    assert.deepEqual([...stored], [['Name22', 'Bob']])
+    assert.equal(calls.saved[0].bytes, saved)
+    assert.equal(appState.dirty, false)
   })
 
   test('garbage bytes show an error and do not replace the open document', async () => {

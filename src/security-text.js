@@ -8,6 +8,7 @@ export const PERMISSION_DENIED = {
   fillForms: "This document's security settings don't allow form fields to be filled in or signed.",
   print: "This document's security settings don't allow printing.",
   copy: "This document's security settings don't allow copying its text.",
+  xfa: 'This is an XFA form. Basic PDF can fill in its fields, but cannot change its pages, add stamps or markup, or recognize text.',
 }
 
 const PERMISSION_NAMES = {

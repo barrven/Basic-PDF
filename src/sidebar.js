@@ -1,5 +1,6 @@
 import { appState, dispatch, createPageEntry, normalizeRotation } from './state.js'
-import { getPage, drawBlankPlaceholder, PAGE_SIZE_A4, visualPageSize, scheduleRender, RENDER_PRIORITY } from './renderer.js'
+import { getPage, getPdfDocFor, drawBlankPlaceholder, PAGE_SIZE_A4, visualPageSize, scheduleRender, RENDER_PRIORITY } from './renderer.js'
+import { renderXfaPage } from './xfa.js'
 
 const SIDEBAR_MIN = 160
 const SIDEBAR_MAX = 360
@@ -157,10 +158,31 @@ async function renderThumbCanvas(entry, canvas, canvasMax) {
   const offscreen = document.createElement('canvas')
   offscreen.width = Math.floor(viewport.width)
   offscreen.height = Math.floor(viewport.height)
+  if (appState.xfa) {
+    // The page content is only a placeholder: lay the form out over a blank canvas.
+    canvas.width = offscreen.width
+    canvas.height = offscreen.height
+    await renderXfaThumbnail(canvas, page, viewport, entry)
+    return
+  }
   await page.render({ canvasContext: offscreen.getContext('2d'), viewport }).promise
   canvas.width = offscreen.width
   canvas.height = offscreen.height
   canvas.getContext('2d').drawImage(offscreen, 0, 0)
+}
+
+async function renderXfaThumbnail(canvas, page, viewport, entry) {
+  const item = canvas.parentElement
+  item?.querySelector('.thumb-xfa')?.remove()
+  const host = document.createElement('div')
+  host.className = 'thumb-xfa'
+  host.inert = true
+  host.style.top = canvas.offsetTop + 1 + 'px'
+  host.style.left = canvas.offsetLeft + 1 + 'px'
+  host.style.width = viewport.width + 'px'
+  host.style.height = viewport.height + 'px'
+  item?.appendChild(host)
+  await renderXfaPage(host, page, viewport, getPdfDocFor(entry.sourceId), 'print')
 }
 
 export function updateSelectionStyles() {
