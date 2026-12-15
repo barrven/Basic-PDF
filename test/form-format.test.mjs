@@ -141,3 +141,25 @@ describe('display and keystrokes', () => {
     assert.equal(ff.keystrokeAllowed(null, 'a'), true)
   })
 })
+
+describe('Acrobat script details', () => {
+  test('\\u escapes in arguments are decoded (Acrobat writes $ as \\u0024)', () => {
+    const r = rulesOf({ Format: ['AFNumber_Format(2, 0, 0, 0, "\\u0024", true);'] })
+    assert.equal(r.format.currency, '$')
+    assert.equal(commit(r, '1234.5').value, '$1,234.50')
+  })
+})
+
+describe('date picker', () => {
+  test('only formats with a calendar date get a picker', () => {
+    assert.equal(ff.formatHasDate('dd-mmm-yyyy'), true)
+    assert.equal(ff.formatHasDate('mm/yy'), true)
+    assert.equal(ff.formatHasDate('h:MM tt'), false)
+  })
+  test('a picked day is written in the field format, keeping any time of day', () => {
+    assert.equal(ff.pickedDateValue('2026-03-07', 'dd-mmm-yyyy', ''), '07-Mar-2026')
+    assert.equal(ff.pickedDateValue('2026-03-07', 'm/d/yy h:MM tt', '1/1/26 9:30 pm', now), '3/7/26 9:30 pm')
+    assert.equal(ff.pickedDateValue('', 'dd-mmm-yyyy', ''), null)
+    assert.equal(ff.toIsoDate(new Date(2026, 0, 5)), '2026-01-05')
+  })
+})

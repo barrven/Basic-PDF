@@ -21,7 +21,17 @@ export const TIME_FORMATS = ['HH:MM', 'h:MM tt', 'HH:MM:ss', 'h:MM:ss tt']
 // Reads one JS string literal ("..." or '...') at the start of `s`.
 function readString(s) {
   const m = /^\s*(["'])((?:\\.|(?!\1)[^\\])*)\1/.exec(s)
-  return m ? m[2].replace(/\\(.)/g, '$1') : null
+  return m ? unescapeJs(m[2]) : null
+}
+
+// JS string escapes as Acrobat writes them ("\u0024" for $ in currency fields).
+const SIMPLE_ESCAPES = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', 0: '\0' }
+function unescapeJs(s) {
+  return s.replace(/\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[\s\S])/g, (_, e) => {
+    if (e[0] === 'u' && e.length > 1) return String.fromCodePoint(parseInt(e.replace(/[u{}]/g, ''), 16))
+    if (e[0] === 'x' && e.length === 3) return String.fromCharCode(parseInt(e.slice(1), 16))
+    return SIMPLE_ESCAPES[e] ?? e
+  })
 }
 
 // The argument list of the first call to `fn` in `script`, as raw text.
@@ -517,4 +527,26 @@ export function keystrokeAllowed(rules, text) {
   if (kind === 'percent') return /^[\d.,'\-\s%]+$/.test(text)
   if (kind === 'special') return /^[\d\-\s().]+$/.test(text)
   return true
+}
+
+// ─────────── Date picker support ───────────
+
+// Whether a date format has a calendar date in it (not a time-only format).
+export function formatHasDate(fmt) {
+  return tokenizeDateFormat(String(fmt || '')).some((p) => p.tok && ['y', 'mo', 'd'].includes(tokenRole(p.tok)))
+}
+
+// Date <-> the yyyy-mm-dd value of an <input type="date">.
+export function toIsoDate(d) {
+  return `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+// Picks `iso` (yyyy-mm-dd) in a field with `fmt`. The time of day comes from
+// `current` (the field's present value) when it has one. Returns the text to store.
+export function pickedDateValue(iso, fmt, current, now = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''))
+  if (!m) return null
+  const prev = current ? parseDate(current, fmt, now) : null
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), prev?.getHours() ?? 0, prev?.getMinutes() ?? 0, prev?.getSeconds() ?? 0)
+  return formatDate(d, fmt)
 }

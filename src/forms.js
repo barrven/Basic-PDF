@@ -2,7 +2,7 @@ import { appState, dispatch, isAllowed } from './state.js'
 import { getPdfDocFor, getPageTextContent } from './renderer.js'
 import { runButtonAction, runCalculations, extraActionsFor, fieldHiddenOverride, clearVisibility } from './form-actions.js'
 import { showToast } from './main.js'
-import { parseFieldRules, commitFieldValue, displayValue, keystrokeAllowed } from './form-format.js'
+import { parseFieldRules, commitFieldValue, displayValue, keystrokeAllowed, formatHasDate, parseDate, toIsoDate, pickedDateValue } from './form-format.js'
 
 // Fill-in AcroForm fields (text, checkbox, radio, dropdown, list box).
 //
@@ -263,7 +263,7 @@ export async function renderFormLayer(view, page, viewport, entry) {
     wrap.dataset.vw = String(width / scale)
     wrap.dataset.vh = String(height / scale)
     const rules = annot.fieldType === 'Tx' ? parseFieldRules(annot.actions) : null
-    if (hasRules(rules)) fieldRules.set(key, rules)
+    if (hasRules(rules)) fieldRules.set(key, { ...rules, name: annot.fieldName })
     else fieldRules.delete(key)
     const control = makeControl(annot, key, height, scale, rules)
     if (annot.readOnly) control.readOnly = true
@@ -278,6 +278,10 @@ export async function renderFormLayer(view, page, viewport, entry) {
     }
     setWidgetVisibility(wrap)
     wrap.appendChild(control)
+    if (rules?.format?.kind === 'date' && formatHasDate(rules.format.format) && !annot.readOnly && !control.disabled && control.tagName === 'INPUT') {
+      wrap.appendChild(makeDatePickerButton(control, rules.format.format))
+      wrap.classList.add('form-widget-date')
+    }
     markMissing(control)
     frag.appendChild(wrap)
     count++
@@ -408,17 +412,92 @@ function setFieldValue(el, key, value) {
   runCalculations((k, v) => syncSiblings(null, k, v)).catch((err) => console.error('calculation failed', err))
 }
 
+// Calendar button on a date field, like Acrobat's date picker. It opens the
+// system date picker of a hidden <input type="date"> and writes the chosen day
+// in the field's own format.
+function makeDatePickerButton(control, fmt) {
+  const btn = document.createElement('button')
+  btn.type = 'button'
+  btn.className = 'form-date-button'
+  btn.tabIndex = -1
+  btn.title = 'Pick a date'
+  btn.setAttribute('aria-label', 'Pick a date')
+  const picker = document.createElement('input')
+  picker.type = 'date'
+  picker.className = 'form-date-picker'
+  picker.tabIndex = -1
+  picker.setAttribute('aria-hidden', 'true')
+  // Keep the text field focused, so opening the picker doesn't commit a half-typed entry.
+  btn.addEventListener('mousedown', (e) => e.preventDefault())
+  btn.addEventListener('click', () => {
+    const current = parseDate(control.value, fmt)
+    picker.value = toIsoDate(current || new Date())
+    try {
+      picker.showPicker()
+    } catch {
+      picker.focus()
+      picker.click()
+    }
+  })
+  picker.addEventListener('change', () => {
+    const value = pickedDateValue(picker.value, fmt, control.value)
+    if (value == null) return
+    const key = control.dataset.key
+    dispatch({ type: 'SET_FIELD_VALUE', key, value, history: true })
+    setFieldValue(control, key, value)
+    committedValues.set(control, value)
+    refreshMissing(key)
+    control.focus()
+  })
+  const box = document.createElement('span')
+  box.className = 'form-date-box'
+  box.append(btn, picker)
+  return box
+}
+
+// Acrobat stops on a rejected entry with a warning and puts the cursor back in
+// the field. One dialog at a time; closing it refocuses the field.
+let warningOpen = false
+
+function showFieldWarning(el, message, fieldName) {
+  if (warningOpen) return
+  let dlg = document.getElementById('form-warning-dialog')
+  if (!dlg) {
+    dlg = document.createElement('dialog')
+    dlg.id = 'form-warning-dialog'
+    dlg.innerHTML = '<div class="modal-header"><h2>Invalid entry</h2></div><div class="modal-body"><p class="form-warning-message"></p><p class="form-warning-field"></p><div class="modal-row"><div class="modal-spacer"></div><button type="button" class="btn-primary">OK</button></div></div>'
+    dlg.querySelector('button').addEventListener('click', () => dlg.close())
+    document.body.appendChild(dlg)
+  }
+  dlg.querySelector('.form-warning-message').textContent = message
+  dlg.querySelector('.form-warning-field').textContent = fieldName ? `Field: ${fieldName}` : ''
+  warningOpen = true
+  dlg.addEventListener(
+    'close',
+    () => {
+      warningOpen = false
+      if (el.isConnected) {
+        el.focus()
+        el.select?.()
+      }
+    },
+    { once: true },
+  )
+  dlg.showModal()
+  dlg.querySelector('button').focus()
+}
+
 // Blur / Enter on a text field: reformat it (dates, numbers, phone numbers...)
 // or, if the entry can't be read in the field's format or is out of range,
-// say why and restore the previous value, as Acrobat does.
+// warn and restore the previous value, as Acrobat does.
 function commitText(el) {
   const key = el.dataset.key
   const rules = fieldRules.get(key)
   if (rules && !el.readOnly) {
     const result = commitFieldValue(rules, el.value)
     if (!result.ok) {
-      showToast(result.message, 5000)
       setFieldValue(el, key, committedValues.get(el) ?? '')
+      showFieldWarning(el, result.message, rules.name)
     } else if (result.value !== el.value) {
       setFieldValue(el, key, result.value)
     }
