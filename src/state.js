@@ -62,6 +62,8 @@ function rotateUpright(item, delta, W, H) {
 }
 
 function rotateOverlay(item, delta, W, H) {
+  // Text edits are in the page's own user space, which a turn doesn't change.
+  if (item.type === 'textedit') return item
   if (Array.isArray(item.rects)) {
     return { ...item, rects: item.rects.map((r) => rotateBox(r, delta, W, H)) }
   }
@@ -147,7 +149,26 @@ function remapFocusedPage(oldPages, newPages, focusedPage) {
 
 export const appState = {
   filePath: null,
+  // The document as the rest of the app reads it: decrypted when the file is
+  // password protected, otherwise the file itself.
   fileBytes: null,
+  // The file exactly as it was opened. Incremental saves append to it and
+  // signature checks hash it.
+  originalBytes: null,
+  // Password protection of the open file (src/pdf-crypto.js), null if none.
+  security: null,
+  // What the document allows (security settings and certification), or null
+  // when everything is allowed. See PERMISSION_FOR.
+  permissions: null,
+  // Pages as they were when the file was opened (incremental save needs them unchanged).
+  openedPages: [],
+  // Digital signatures already in the file: readDocumentSignatures() entries,
+  // plus `check` (the shell's verify result) once it is known.
+  docSignatures: [],
+  // DocMDP level of a certification signature (1, 2 or 3), or null.
+  docMdp: null,
+  // Signature fields nobody has signed yet.
+  emptySignatureFields: 0,
   // sourceId -> { bytes }. Inserted PDFs are stored here as separate sources;
   // primary bytes live on appState.fileBytes. buildOutputDoc merges across all
   // sources at save time.
@@ -181,6 +202,39 @@ export const appState = {
 }
 
 const MAX_HISTORY = 50
+
+// Which permission an edit needs when the document restricts changes.
+export function permissionFor(action) {
+  switch (action.type) {
+    case 'INSERT_PAGES':
+    case 'SET_PAGE_ORDER':
+    case 'SET_ROTATION':
+      return 'assemble'
+    case 'ADD_SIGNATURE':
+      // Placing a digital signature is "signing"; a picture stamp changes the page.
+      return action.signature?.digital ? 'fillForms' : 'annotate'
+    case 'ADD_ANNOTATION':
+      return action.annotation?.type === 'redact' ? 'modify' : 'annotate'
+    case 'SET_FIELD_VALUE':
+      return 'fillForms'
+    case 'SET_OCR_TEXT':
+      // Recognized text is written into the page.
+      return 'modify'
+    default:
+      return null
+  }
+}
+
+let permissionDeniedHandler = null
+
+// fn(permission, action): called instead of applying an edit the document forbids.
+export function setPermissionDeniedHandler(fn) {
+  permissionDeniedHandler = fn
+}
+
+export function isAllowed(permission) {
+  return !appState.permissions || appState.permissions[permission] !== false
+}
 
 const listeners = new Set()
 
@@ -222,10 +276,22 @@ function pushHistory() {
 }
 
 export function dispatch(action) {
+  const needed = permissionFor(action)
+  if (needed && !isAllowed(needed)) {
+    try { permissionDeniedHandler?.(needed, action) } catch (err) { console.error(err) }
+    return
+  }
   switch (action.type) {
     case 'OPEN_FILE': {
       appState.filePath = action.path
       appState.fileBytes = action.bytes
+      appState.originalBytes = action.originalBytes || action.bytes
+      appState.security = action.security || null
+      appState.permissions = action.permissions || null
+      appState.openedPages = action.pages.map((p) => ({ ...p }))
+      appState.docSignatures = action.docSignatures || []
+      appState.docMdp = action.docMdp ?? null
+      appState.emptySignatureFields = action.emptySignatureFields || 0
       appState.sources = {}
       appState.pages = action.pages
       appState.signatures = []
@@ -247,6 +313,13 @@ export function dispatch(action) {
     case 'CLOSE_FILE': {
       appState.filePath = null
       appState.fileBytes = null
+      appState.originalBytes = null
+      appState.security = null
+      appState.permissions = null
+      appState.openedPages = []
+      appState.docSignatures = []
+      appState.docMdp = null
+      appState.emptySignatureFields = 0
       appState.sources = {}
       appState.pages = []
       appState.signatures = []
@@ -415,6 +488,15 @@ export function dispatch(action) {
       markEdited()
       break
     }
+    case 'UPDATE_ANNOTATION': {
+      if (!appState.annotations.some((a) => a.id === action.id)) break
+      pushHistory()
+      appState.annotations = appState.annotations.map((a) =>
+        a.id === action.id ? { ...a, ...action.changes, id: a.id } : a
+      )
+      markEdited()
+      break
+    }
     case 'DELETE_ANNOTATION': {
       pushHistory()
       appState.annotations = appState.annotations.filter((a) => a.id !== action.id)
@@ -439,6 +521,12 @@ export function dispatch(action) {
       if (action.history) pushHistory()
       appState.fieldValues = { ...appState.fieldValues, [action.key]: action.value }
       markEdited()
+      break
+    }
+    case 'SET_SIGNATURE_CHECKS': {
+      // checks[i] belongs to docSignatures[i]; ignored if another file was opened meanwhile.
+      if (action.originalBytes !== appState.originalBytes) break
+      appState.docSignatures = appState.docSignatures.map((s, i) => ({ ...s, check: action.checks[i] || s.check }))
       break
     }
     case 'SET_OCR_TEXT': {

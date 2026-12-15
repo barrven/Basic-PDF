@@ -8,7 +8,8 @@ Functional specification of a desktop PDF editor, extracted from the current imp
 - Each file opens in its own top-level window; no single-instance restriction — multiple windows/files can be open at once.
 - Save in place, or Save As to a new path.
 - File menu actions beyond open/save: insert pages from another PDF, "Open Parent Folder" (reveals the file in the OS file manager), and "Copy File Path" (to the clipboard).
-- Opening a PDF that already carries a digital signature shows a dismissible notice that saving will remove it (saving rebuilds the file).
+- Password-protected PDFs (RC4 40/128-bit, AES-128, AES-256) open after a password prompt; a file with only an owner password opens without one. The author's restrictions (printing, copying text, editing, comments, form filling, page changes) are enforced unless the owner password was used, and saving keeps the same protection. See `features/feature-encrypted-signed.md`.
+- Opening a digitally signed PDF lists its signatures with their status (File → Signatures and Security…, and a banner). Filling in form fields and adding a digital signature are saved as an incremental update, so existing signatures stay valid; any other change asks first and then removes them.
 - Remembers the last-used folder across Open and Save As dialogs; falls back to the OS default if that folder no longer exists.
 - Close file / close window prompts to save when there are unsaved changes.
 - Tracks a "dirty" (unsaved changes) flag driven by document edits (page changes, signatures, annotations).
@@ -77,7 +78,7 @@ Functional specification of a desktop PDF editor, extracted from the current imp
 
 ## 6b. Markup tools
 
-- A Markup ribbon, expanded from a toolbar button, holds: Highlight and Redact (act on selected text), Text, Rectangle, Ellipse, Line and Freehand draw (click/drag on a page), a color picker and a line-thickness picker, and the Signature button with its saved-signatures menu.
+- A Markup ribbon, expanded from a toolbar button, holds: Highlight and Redact (act on selected text), Edit text (change the document's own text, see `feature-edit-text.md`), Text, Rectangle, Ellipse, Line and Freehand draw (click/drag on a page), a color picker and a line-thickness picker, and the Signature button with its saved-signatures menu.
 - Text: click the page, type, click away to finish (Ctrl+Enter also finishes). Shapes and lines are stroke-only. Items can be selected by clicking and deleted with Delete/Backspace.
 - Markup is saved as real vector content in the PDF (text uses a standard Helvetica font, so characters outside Latin-1 are replaced with "?"). On a page that is flattened for redaction, markup is painted into the image.
 - Escape leaves the active tool. Markup follows page identity like other overlays and is covered by undo/redo.

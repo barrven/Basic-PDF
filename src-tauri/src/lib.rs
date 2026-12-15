@@ -6,6 +6,7 @@
 
 mod feedback;
 mod signing;
+mod verify;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -569,6 +570,7 @@ pub fn run() {
             signing::generate_self_signed_identity,
             signing::import_identity,
             signing::sign_pdf,
+            verify::verify_signatures,
             get_theme,
             set_theme,
             window_minimize,

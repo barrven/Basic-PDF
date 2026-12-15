@@ -9,6 +9,7 @@ import { openFeedbackModal } from './feedback.js'
 import { openShortcutsModal } from './shortcuts-help.js'
 import { closeThemePopover } from './theme.js'
 import { showToast, showErrorModal } from './main.js'
+import { openSignaturesPanel } from './security-ui.js'
 
 // Each item: { id, label, shortcut?, run, enabled(ctx) } or { sep: true }.
 const MENUS = [
@@ -21,6 +22,7 @@ const MENUS = [
       { id: 'save', label: 'Save', shortcut: 'Ctrl+S', run: () => save(), enabled: (c) => c.fileOpen && !c.busy },
       { id: 'save-as', label: 'Save As…', shortcut: 'Ctrl+Shift+S', run: () => saveAs(), enabled: (c) => c.fileOpen && !c.busy },
       { id: 'print', label: 'Print…', shortcut: 'Ctrl+P', run: () => printDocument(), enabled: (c) => c.fileOpen && !c.busy },
+      { id: 'signatures', label: 'Signatures and Security…', run: () => openSignaturesPanel(), enabled: (c) => c.fileOpen && !c.busy },
       { sep: true },
       { id: 'insert-pdf', label: 'Insert PDF…', run: () => insertPdfFile(), enabled: (c) => c.fileOpen && !c.busy },
       { sep: true },
