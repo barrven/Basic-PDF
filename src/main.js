@@ -2,7 +2,7 @@ import { appState, dispatch, subscribe } from './state.js'
 import { initToolbar, updateToolbar, updatePageCounter, updateZoomLabel } from './toolbar.js'
 import { initSidebar, renderThumbnails, updateSelectionStyles, scrollFocusedIntoView } from './sidebar.js'
 import { initPreview, refreshXfaLayers, refreshPageTextLayers, refreshTextLayersAt, renderPreview, renderSignatureOverlays, renderAnnotationOverlays, scrollPreviewToFocused, whenPreviewIdle } from './preview.js'
-import { initSignature } from './signature.js'
+import { initSignature, exitPlacementMode } from './signature.js'
 import { initAnnotate } from './annotate.js'
 import { initShortcuts } from './shortcuts.js'
 import { initSearch, onSearchDocumentChanged } from './search.js'
@@ -161,6 +161,9 @@ export function render() {
     if (textEdits.get(id) !== v) editedPages.add(Number(v.split('\u0000')[0]))
   }
 
+  // Opening or closing a file ends a stamp placement, so its ghost never
+  // carries over to the next document.
+  if (fileChanged) exitPlacementMode()
   if (pagesChanged || fileChanged) {
     renderThumbnails().catch((e) => console.error(e))
   }

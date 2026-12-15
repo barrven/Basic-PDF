@@ -198,6 +198,10 @@ function initUploadZone() {
 }
 
 export function showSignatureModal() {
+  if (appState.xfa) {
+    showToast(XFA_STAMP_MESSAGE, 4000)
+    return
+  }
   const bd = document.getElementById('modal-backdrop')
   bd.hidden = false
   refreshIdentities().then(() => renderChoiceRow(document.getElementById('sig-digital-row')))
@@ -322,7 +326,14 @@ async function onSignatureConfirmed(dataUrl) {
 }
 
 function startPlacement(dataUrl) {
+  if (!canPlaceSignature()) return
   dispatch({ type: 'SET_PLACEMENT_SIG', dataUrl })
+  // The store can refuse placement (an XFA form, or a file that does not allow
+  // changes). Then no ghost must be shown: it could never be placed or cancelled.
+  if (appState.placementSig !== dataUrl) {
+    exitPlacementMode()
+    return
+  }
   const pane = document.getElementById('preview-pane')
   pane.style.cursor = 'crosshair'
   const ghost = document.getElementById('placement-ghost')
@@ -345,9 +356,16 @@ function startPlacement(dataUrl) {
   pane.classList.add('is-placing')
 }
 
+export const XFA_STAMP_MESSAGE =
+  'Signature stamps cannot be placed on an XFA form. To sign it, click a signature box on the form ("Click to sign").'
+
 export function enterPlacementMode(dataUrl) {
   if (!canPlaceSignature()) {
     showToast('Open a PDF to place a signature')
+    return
+  }
+  if (appState.xfa) {
+    showToast(XFA_STAMP_MESSAGE)
     return
   }
   toTransparentPng(dataUrl)
@@ -359,7 +377,7 @@ export function enterPlacementMode(dataUrl) {
 }
 
 export function exitPlacementMode() {
-  dispatch({ type: 'SET_PLACEMENT_SIG', dataUrl: null })
+  if (appState.placementSig !== null) dispatch({ type: 'SET_PLACEMENT_SIG', dataUrl: null })
   const pane = document.getElementById('preview-pane')
   pane.style.cursor = 'default'
   pane.classList.remove('is-placing')

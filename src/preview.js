@@ -51,6 +51,9 @@ export function initPreview() {
       handlePlacementClick(e, pageViewFromEvent(e))
       return
     }
+    // A press on a stamp selects it on pointerdown. Pointer capture sends the
+    // click that follows to the page host, not the stamp, so skip it here.
+    if (consumeStampClick()) return
     if (e.target.closest('.sig-overlay')) return
     if (e.target.closest('.annot-redact-rect')) return
     if (e.target.closest('.markup-item')) return
@@ -1028,8 +1031,40 @@ export function scrollPreviewToPageOffset(pageIndex, yRatio) {
   })
 }
 
+let stampPressed = false
+
+function consumeStampClick() {
+  const pressed = stampPressed
+  stampPressed = false
+  return pressed
+}
+
+function selectStamp(overlay) {
+  // Read the page first: selecting redraws the overlays and detaches this node.
+  const id = overlay.dataset.id
+  const pageEl = overlay.closest('.preview-page')
+  const idx = pageEl ? Number(pageEl.dataset.index) : -1
+  if (appState.selectedSig !== id) dispatch({ type: 'SET_SELECTED_SIG', id })
+  if (idx >= 0 && idx !== appState.focusedPage) {
+    dispatch({ type: 'SET_FOCUSED_PAGE', page: idx })
+  }
+}
+
 function initOverlayInteractions() {
   const host = document.getElementById('preview-pages')
+
+  // Right-click on a stamp: select it and offer Delete.
+  host.addEventListener('contextmenu', async (e) => {
+    const overlay = e.target.closest('.sig-overlay')
+    if (!overlay || isPlacing()) return
+    e.preventDefault()
+    const id = overlay.dataset.id
+    selectStamp(overlay)
+    const choice = await window.nativeAPI.showContextMenu(['Delete signature'])
+    if (choice === 'Delete signature' && appState.signatures.some((s) => s.id === id)) {
+      dispatch({ type: 'DELETE_SIGNATURE', id })
+    }
+  })
 
   let mode = null // 'move' | 'resize'
   let activeId = null
@@ -1040,6 +1075,8 @@ function initOverlayInteractions() {
   let dragScale = 1
 
   host.addEventListener('pointerdown', (e) => {
+    stampPressed = false
+    if (e.button !== 0 || isPlacing()) return
     const handle = e.target.closest('.sig-handle')
     const overlay = e.target.closest('.sig-overlay')
     if (handle && overlay) {
@@ -1053,7 +1090,9 @@ function initOverlayInteractions() {
       return
     }
     const sig = appState.signatures.find((s) => s.id === activeId)
-    if (!sig) return
+    if (!sig) { mode = null; activeId = null; return }
+    stampPressed = true
+    selectStamp(overlay)
     startSig = { ...sig }
     startPointer = { x: e.clientX, y: e.clientY }
     dragScale = pageViews[sig.pageIndex]?.scale ?? 1

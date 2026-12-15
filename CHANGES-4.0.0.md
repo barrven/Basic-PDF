@@ -24,6 +24,8 @@ Released in 4.0.0 (previous release: 3.1.3). This is a major release: Basic PDF 
 - **Rotating a page now moves its stamps, highlights, redactions and drawings with it.** Before, they stayed put, so a redaction box could end up over blank space and the text under it was saved in the clear.
 - **Edits made while a save was running are no longer marked as saved.** Closing the window after such an edit now prompts as it should.
 - **A redaction that could not be flattened no longer saves silently.** The save now ends with an error naming the affected pages, because their text is still extractable.
+- **Placed signature stamps can be selected, resized and deleted again.** Clicking a stamp now selects it (outline and corner handles); drag a handle to resize it, and press Delete or right-click it and choose **Delete signature** to remove it.
+- **Add Signature on an XFA form no longer leaves a stuck stamp at the top of the page** that followed you into every file you opened next. On an XFA form it now tells you to use the form's own signature box instead.
 
 ## Security
 

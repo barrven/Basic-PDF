@@ -69,6 +69,15 @@ describe('open / close', () => {
     assert.equal(appState.selectedPages.size, 0)
     assert.deepEqual(appState.formFields, {})
   })
+  test('opening or closing a file ends a stamp placement', () => {
+    dispatch({ type: 'SET_PLACEMENT_SIG', dataUrl: 'data:image/png;base64,' })
+    assert.equal(appState.placementSig, 'data:image/png;base64,')
+    open(2)
+    assert.equal(appState.placementSig, null)
+    dispatch({ type: 'SET_PLACEMENT_SIG', dataUrl: 'data:image/png;base64,' })
+    dispatch({ type: 'CLOSE_FILE' })
+    assert.equal(appState.placementSig, null)
+  })
 })
 
 describe('dirty flag', () => {
