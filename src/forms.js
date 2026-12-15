@@ -2,6 +2,7 @@ import { appState, dispatch } from './state.js'
 import { getPdfDocFor, getPageTextContent } from './renderer.js'
 import { runButtonAction, runCalculations, extraActionsFor, fieldHiddenOverride, clearVisibility } from './form-actions.js'
 import { showToast } from './main.js'
+import { parseFieldRules, commitFieldValue, displayValue, keystrokeAllowed } from './form-format.js'
 
 // Fill-in AcroForm fields (text, checkbox, radio, dropdown, list box).
 //
@@ -82,7 +83,15 @@ function fontSizeFor(annot, heightPx, scale, multiline) {
   return multiline ? 12 * scale : Math.max(8, Math.min(heightPx * 0.62, 18 * scale))
 }
 
-function makeControl(annot, key, heightPx, scale) {
+// Format / validation rules of each text field on screen, by field key. Filled
+// as widgets are built; see form-format.js.
+const fieldRules = new Map()
+
+function hasRules(rules) {
+  return !!(rules && (rules.format || rules.range))
+}
+
+function makeControl(annot, key, heightPx, scale, rules) {
   if (annot.checkBox) {
     const el = document.createElement('input')
     el.type = 'checkbox'
@@ -132,7 +141,10 @@ function makeControl(annot, key, heightPx, scale) {
   const multiline = !!annot.multiLine
   const el = document.createElement(multiline ? 'textarea' : 'input')
   if (!multiline) el.type = annot.password ? 'password' : 'text'
-  el.value = asText(currentValue(key, annot.fieldValue))
+  // A value straight from the PDF is shown the way its Format action would
+  // show it ("1234.5" as "$1,234.50"); the user's own entries are already formatted.
+  const stored = Object.prototype.hasOwnProperty.call(appState.fieldValues, key)
+  el.value = asText(stored ? appState.fieldValues[key] : displayValue(rules, annot.fieldValue))
   if (annot.maxLen) el.maxLength = annot.maxLen
   el.dataset.kind = 'text'
   el.spellcheck = false
@@ -250,11 +262,21 @@ export async function renderFormLayer(view, page, viewport, entry) {
     wrap.dataset.vy = String(top / scale)
     wrap.dataset.vw = String(width / scale)
     wrap.dataset.vh = String(height / scale)
-    const control = makeControl(annot, key, height, scale)
+    const rules = annot.fieldType === 'Tx' ? parseFieldRules(annot.actions) : null
+    if (hasRules(rules)) fieldRules.set(key, rules)
+    else fieldRules.delete(key)
+    const control = makeControl(annot, key, height, scale, rules)
     if (annot.readOnly) control.readOnly = true
     control.dataset.key = key
+    if (rules?.format?.kind === 'date') control.placeholder = rules.format.format
+    if (annot.required && !annot.readOnly) {
+      wrap.classList.add('form-widget-required')
+      control.required = true
+      control.setAttribute('aria-required', 'true')
+    }
     setWidgetVisibility(wrap)
     wrap.appendChild(control)
+    markMissing(control)
     frag.appendChild(wrap)
     count++
   }
@@ -345,6 +367,71 @@ function syncSiblings(source, key, value) {
   }
 }
 
+// Required fields that are still empty get a red outline (Acrobat's
+// "highlight required fields"). Saving is not blocked, as in Acrobat Reader.
+function isEmptyValue(el) {
+  switch (el.dataset.kind) {
+    case 'checkbox':
+      return false
+    case 'radio':
+      return !el.checked && !document.querySelector(`#preview-pages .form-widget [data-key="${CSS.escape(el.dataset.key)}"]:checked`)
+    case 'list':
+    case 'combo':
+      return el.multiple ? el.selectedOptions.length === 0 : !el.value
+    default:
+      return !String(el.value).trim()
+  }
+}
+
+function markMissing(el) {
+  const wrap = el.closest?.('.form-widget')
+  if (!wrap || !wrap.classList.contains('form-widget-required')) return
+  wrap.classList.toggle('form-widget-missing', isEmptyValue(el))
+}
+
+function refreshMissing(key) {
+  for (const el of document.querySelectorAll('#preview-pages .form-widget-required [data-key]')) {
+    if (el.dataset.key === key) markMissing(el)
+  }
+}
+
+// The value each text control had when it last gained focus or was committed,
+// so a rejected entry can be put back.
+const committedValues = new WeakMap()
+
+function setFieldValue(el, key, value) {
+  el.value = value
+  dispatch({ type: 'SET_FIELD_VALUE', key, value, history: false })
+  syncSiblings(el, key, value)
+  runCalculations((k, v) => syncSiblings(null, k, v)).catch((err) => console.error('calculation failed', err))
+}
+
+// Blur / Enter on a text field: reformat it (dates, numbers, phone numbers...)
+// or, if the entry can't be read in the field's format or is out of range,
+// say why and restore the previous value, as Acrobat does.
+function commitText(el) {
+  const key = el.dataset.key
+  const rules = fieldRules.get(key)
+  if (rules && !el.readOnly) {
+    const result = commitFieldValue(rules, el.value)
+    if (!result.ok) {
+      showToast(result.message, 5000)
+      setFieldValue(el, key, committedValues.get(el) ?? '')
+    } else if (result.value !== el.value) {
+      setFieldValue(el, key, result.value)
+    }
+  }
+  committedValues.set(el, el.value)
+  refreshMissing(key)
+}
+
+// Formats the field that still has focus (called before save and print).
+export function commitActiveField() {
+  if (typeof document === 'undefined') return
+  const el = document.activeElement
+  if (el?.dataset?.kind === 'text' && el.closest?.('#preview-pages .form-widget')) commitText(el)
+}
+
 function onEdit(e) {
   const el = e.target.closest?.('.form-widget [data-key]')
   if (!el) return
@@ -356,20 +443,31 @@ function onEdit(e) {
   const value = readValue(el)
   dispatch({ type: 'SET_FIELD_VALUE', key, value, history })
   syncSiblings(el, key, value)
+  refreshMissing(key)
   runCalculations((k, v) => syncSiblings(null, k, v)).catch((err) => console.error('calculation failed', err))
 }
 
 export function initForms() {
   const host = document.getElementById('preview-pages')
   if (!host) return
-  host.addEventListener('focusin', () => {
+  host.addEventListener('focusin', (e) => {
     freshGesture = true
+    const el = e.target
+    if (el?.dataset?.kind === 'text' && el.closest('.form-widget')) committedValues.set(el, el.value)
+  })
+  // Number and special-format fields refuse letters as they are typed.
+  host.addEventListener('beforeinput', (e) => {
+    const el = e.target
+    if (el?.dataset?.kind !== 'text' || e.inputType !== 'insertText') return
+    if (!keystrokeAllowed(fieldRules.get(el.dataset.key), e.data)) e.preventDefault()
   })
   host.addEventListener('input', (e) => {
     if (e.target.dataset?.kind === 'text') onEdit(e)
   })
   host.addEventListener('change', (e) => {
-    if (e.target.dataset?.kind !== 'text') onEdit(e)
+    if (e.target.dataset?.kind === 'text') {
+      if (e.target.closest('.form-widget')) commitText(e.target)
+    } else onEdit(e)
   })
 }
 

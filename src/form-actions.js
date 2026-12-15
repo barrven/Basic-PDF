@@ -2,6 +2,7 @@ import { appState, dispatch } from './state.js'
 import { getPdfDocFor } from './renderer.js'
 import { showToast } from './main.js'
 import { readButtonActions, rectKey } from './form-hide.js'
+import { parseFieldRules, numericValue, formatNumber, formatPercent } from './form-format.js'
 
 // Behaviour behind form buttons and calculated fields.
 //
@@ -63,6 +64,13 @@ export function formatCalculated(n, decimals) {
   return String(Number(n.toFixed(10)))
 }
 
+// A calculated result shown in its field's own number / percent format.
+export function formatCalculatedFor(n, calc) {
+  if (calc.format?.kind === 'number') return formatNumber(Number(n.toFixed(calc.format.decimals)), calc.format)
+  if (calc.format?.kind === 'percent') return formatPercent(n, calc.format)
+  return formatCalculated(n, calc.decimals)
+}
+
 // pdf.js ResetForm: `include` false means the listed fields are the ones to leave
 // alone; an empty list means every field.
 export function fieldsToReset(allNames, reset) {
@@ -113,11 +121,12 @@ function scanDocument(doc) {
           // Fields with several widgets list a typeless parent entry first.
           const first = list.find((o) => o.type) || list[0]
           if (!first || !first.type || first.type === 'button') continue
-          out.fields.set(name, { type: first.type, value: first.value, defaultValue: first.defaultValue })
+          const format = parseFieldRules(first.actions).format
+          out.fields.set(name, { type: first.type, value: first.value, defaultValue: first.defaultValue, format })
           const calc = parseCalculation(first.actions?.Calculate?.[0])
           if (calc) {
             const decimals = parseNumberFormat(first.actions?.Format?.[0])
-            out.calcs.push({ name, id: first.id, decimals, ...calc })
+            out.calcs.push({ name, id: first.id, decimals, format, ...calc })
           }
         }
         if (Array.isArray(order) && order.length) {
@@ -151,10 +160,13 @@ export async function runCalculations(sync) {
     if (!doc) continue
     const scan = await scanDocument(doc)
     for (const calc of scan.calcs) {
-      const result = formatCalculated(
-        computeCalculation(calc.op, calc.fields.map((f) => valueOf(sourceId, f, scan))),
-        calc.decimals,
-      )
+      // Inputs are read in their own format ("$1,234.50", "15%" -> 0.15).
+      const inputs = calc.fields.map((f) => {
+        const v = valueOf(sourceId, f, scan)
+        const fmt = scan.fields.get(f)?.format
+        return fmt ? numericValue(v, fmt) : v
+      })
+      const result = formatCalculatedFor(computeCalculation(calc.op, inputs), calc)
       const key = `${sourceId}:${calc.name}`
       if (String(valueOf(sourceId, calc.name, scan) ?? '') === result) continue
       dispatch({ type: 'SET_FIELD_VALUE', key, value: result, history: false })

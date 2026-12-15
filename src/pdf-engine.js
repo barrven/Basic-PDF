@@ -7,7 +7,7 @@ import { appState, dispatch, PRIMARY_SOURCE_ID, createPageEntry, normalizeRotati
 import { setPrimarySource, clearPdfSources, openIsolatedPdf } from './renderer.js'
 import { showToast, showErrorModal, showNotice, hideNotice, withDocumentLoading } from './main.js'
 import { addSignaturePlaceholder, documentHasSignature, SIGNED_SAVE_OPTIONS } from './pdf-signature.js'
-import { detectForms, applyFormValuesToStorage } from './forms.js'
+import { detectForms, applyFormValuesToStorage, commitActiveField } from './forms.js'
 import { applyFieldValues, rebuildAcroForm, stripWidgetPageRefs } from './forms-save.js'
 import { isMarkup, embedMarkupFont, drawMarkupOnPdfPage, drawMarkupOnCanvas } from './markup-save.js'
 
@@ -585,6 +585,8 @@ function reportSaved() {
 
 export async function saveDocument(targetPath) {
   if (!appState.filePath) return
+  // A field still being typed in is formatted before its value is written.
+  commitActiveField()
   try {
     const revision = appState.editRevision
     const bytes = await buildOutputBytes()
@@ -646,6 +648,7 @@ const PRINT_MAX_EDGE = 2200 // px on the long edge, about 200 dpi on Letter/A4
 
 export async function printDocument() {
   if (!appState.filePath) return
+  commitActiveField()
   let root = null
   const urls = []
   const cleanup = () => {

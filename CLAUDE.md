@@ -110,6 +110,7 @@ The renderer must not use `window.confirm`: `tauri-plugin-dialog` replaces it wi
 | `src/markup-save.js` | Draws markup annotations into the saved PDF (pdf-lib, rotation-aware) and onto redaction-flattened pages (canvas) |
 | `src/forms.js` | Fillable AcroForm widgets (text, checkbox, radio, dropdown, list): detection, DOM controls, edits into `appState.fieldValues`, values for redaction-flattened pages |
 | `src/form-actions.js` | Push-button actions (GoTo, Named, URI after a confirm, ResetForm) and `AFSimple_Calculate` recalculation. No PDF JavaScript engine: scripts are never run. Hide/Show buttons toggle field visibility for display only (not saved); Submit buttons are unsupported and show a toast |
+| `src/form-format.js` | Acrobat field formats and validation read as data (`AFDate_*`, `AFTime_*`, `AFNumber_*`, `AFPercent_*`, `AFSpecial_*`, `AFRange_Validate`): lenient date/number parsing, reformat on commit, range checks, keystroke filter. Pure, no DOM |
 | `src/form-hide.js` | Reads Hide/Show and SubmitForm button actions from the file with pdf-lib, because pdf.js drops them; `readButtonActions()` and `rectKey()`. Structure only, nothing is executed |
 | `src/forms-save.js` | pdf-lib side of forms: write values into the source doc, strip widget `/P`, rebuild `/AcroForm` |
 | `src/pdf-signature.js` | `/Sig` placeholder + signature field for the shell to fill; detects already-signed PDFs |
@@ -168,6 +169,7 @@ Planning notes (not implemented):
 | `test/units.test.mjs` | Zoom, find hits, rect merging/overlap, find-vs-redaction, markup coordinate mapping, signature library |
 | `test/engine.test.mjs` | `saveDocument` / `closeFile` / `loadFromBytes` end to end: page assembly, rotation, highlights, redaction fallback, markup, stamps, forms, signature placeholder, unsaved prompts |
 | `test/form-actions.test.mjs` | Push-button actions, form calculation parsing, reset and Hide handling |
+| `test/form-format.test.mjs` | Field format/validation parsing, date/time/number/percent/special commit, masks, ranges, display of raw PDF values |
 | `test/form-hide.test.mjs` | Reading Hide/Show and Submit actions from PDF button widgets |
 | `test/ocr.test.mjs` | OCR line → text item mapping (upright and rotated), page choice, `SET_OCR_TEXT`, invisible text on save |
 | `test/feedback.test.mjs` | Error scrubbing and log, session/environment description (no file names), payload and multipart body, validation |

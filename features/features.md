@@ -87,6 +87,7 @@ Functional specification of a desktop PDF editor, extracted from the current imp
 - Fillable AcroForm fields are shown as live controls over the page: text (single and multi-line), checkbox, radio group, dropdown, list box. Read-only and hidden fields are not offered. XFA forms are detected and reported as unsupported.
 - Values are kept per field name (not per page) so they survive reorder, duplicate and delete, and are written into the saved PDF with refreshed appearances. The saved PDF's form stays editable.
 - Pages inserted from another PDF bring their own fields.
+- Fields with Acrobat formats are reformatted when you leave them: dates (`12/14/26` → the field's own format, e.g. `December 14, 2026`), times, numbers and currency, percentages, ZIP / phone / SSN and custom masks. Entries that don't fit the format, or fall outside the field's allowed range, are rejected with a message and the previous value is restored. Required fields are outlined in red while empty.
 - A page that is both filled in and redacted is flattened with the entered values visible; its fields are no longer live afterwards. A field covered by a redaction is hidden in the preview.
 - Deleting a page never carries that page's content into the file through a field shared with a kept page.
 

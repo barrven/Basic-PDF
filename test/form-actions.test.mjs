@@ -91,6 +91,19 @@ describe('runCalculations / runButtonAction', () => {
     assert.deepEqual(synced, [['primary:sum', '7']])
   })
 
+  test('reads currency inputs and formats the total in its own format', async () => {
+    const cur = 'AFNumber_Format(2, 0, 0, 0, "$", true);'
+    fake.pdfjs.getFieldObjects = async () => ({
+      a: [{ id: '1R', type: 'text', value: '', actions: { Format: [cur] } }],
+      b: [{ id: '2R', type: 'text', value: '', actions: { Format: [cur] } }],
+      total: [{ id: '3R', type: 'text', value: '', actions: { Format: [cur], Calculate: ['AFSimple_Calculate("SUM", new Array ("a", "b"));'] } }],
+    })
+    dispatch({ type: 'SET_FIELD_VALUE', key: 'primary:a', value: '$1,000.25', history: false })
+    dispatch({ type: 'SET_FIELD_VALUE', key: 'primary:b', value: '$234.25', history: false })
+    await fa.runCalculations(() => {})
+    assert.equal(appState.fieldValues['primary:total'], '$1,234.50')
+  })
+
   test('reset clears fields to their defaults and recalculates', async () => {
     dispatch({ type: 'SET_FIELD_VALUE', key: 'primary:calc1', value: '5', history: false })
     await fa.runButtonAction(appState.pages[0], { resetForm: { fields: [], include: false } }, () => {})
