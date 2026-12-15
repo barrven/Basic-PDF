@@ -14,6 +14,7 @@ const ICONS = {
   highlight: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3l4 4-5 5H5V9z"/><path d="M3 14h10"/></svg>`,
   redact: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="12" height="6" fill="currentColor"/></svg>`,
   text: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4V3h10v1M8 3v10M6 13h4"/></svg>`,
+  edittext: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4V3h7v1M5.5 3v8M4 11h3"/><path d="M9 14l.5-2 4-4 1.5 1.5-4 4z"/></svg>`,
   rect: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="7" height="7"/><circle cx="10.5" cy="5.5" r="3.5"/></svg>`,
   ellipse: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="8" cy="8" rx="6" ry="4.5"/></svg>`,
   line: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13L13 3"/></svg>`,
@@ -48,6 +49,7 @@ function makeSep() {
 const MARKUP_TOOLS = [
   { kind: 'action', action: 'markup-highlight', label: 'Highlight', icon: 'highlight', title: 'Highlight selected text (Ctrl/Cmd+H)' },
   { kind: 'action', action: 'markup-redact', label: 'Redact', icon: 'redact', title: 'Redact selected text' },
+  { kind: 'tool', tool: 'edittext', label: 'Edit text', icon: 'edittext', title: 'Edit the document\'s text: click a line, retype it, press Enter' },
   { kind: 'tool', tool: 'text', label: 'Text', icon: 'text', title: 'Add text: click the page, type, then click away (Ctrl+Enter also finishes)' },
   { kind: 'tool', tool: 'rect', label: 'Rectangle', icon: 'rect', title: 'Draw a rectangle' },
   { kind: 'tool', tool: 'ellipse', label: 'Ellipse', icon: 'ellipse', title: 'Draw an ellipse' },

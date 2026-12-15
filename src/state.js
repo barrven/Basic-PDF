@@ -62,6 +62,8 @@ function rotateUpright(item, delta, W, H) {
 }
 
 function rotateOverlay(item, delta, W, H) {
+  // Text edits are in the page's own user space, which a turn doesn't change.
+  if (item.type === 'textedit') return item
   if (Array.isArray(item.rects)) {
     return { ...item, rects: item.rects.map((r) => rotateBox(r, delta, W, H)) }
   }
@@ -483,6 +485,15 @@ export function dispatch(action) {
     case 'ADD_ANNOTATION': {
       pushHistory()
       appState.annotations = [...appState.annotations, action.annotation]
+      markEdited()
+      break
+    }
+    case 'UPDATE_ANNOTATION': {
+      if (!appState.annotations.some((a) => a.id === action.id)) break
+      pushHistory()
+      appState.annotations = appState.annotations.map((a) =>
+        a.id === action.id ? { ...a, ...action.changes, id: a.id } : a
+      )
       markEdited()
       break
     }

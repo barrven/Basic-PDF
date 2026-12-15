@@ -14,6 +14,8 @@ import { PERMISSION_DENIED, signatureLossMessage } from './security-text.js'
 import { detectForms, applyFormValuesToStorage } from './forms.js'
 import { applyFieldValues, rebuildAcroForm, stripWidgetPageRefs } from './forms-save.js'
 import { isMarkup, embedMarkupFont, drawMarkupOnPdfPage, drawMarkupOnCanvas } from './markup-save.js'
+import { textEditsOn, applyTextEdits, isTextEdit } from './text-edit.js'
+import { applyTextEditsToPdfPage, drawTextEditsOnCanvas } from './text-edit-save.js'
 
 const HIGHLIGHT_RGB = { r: 1, g: 229 / 255, b: 102 / 255 }
 
@@ -290,6 +292,9 @@ async function rasterizeRedactedPage(pdfJsDoc, entry, pageIndex) {
   await applyFormValuesToStorage(pdfJsDoc, entry.sourceId, entry.originalIndex)
   await page.render({ canvasContext: ctx, viewport, annotationMode: 3 }).promise
 
+  const edits = textEditsOn(appState.annotations, pageIndex)
+  if (edits.length) drawTextEditsOnCanvas(ctx, edits, viewport.transform)
+
   const highlights = appState.annotations.filter((a) => a.type === 'highlight' && a.pageIndex === pageIndex)
   if (highlights.length) {
     ctx.save()
@@ -375,6 +380,8 @@ async function collectVisibleTextRuns(page, viewport, pageIndex, scale, entry) {
       return []
     }
   }
+  // Edited lines read as their new text.
+  content = applyTextEdits(content, textEditsOn(appState.annotations, pageIndex))
   const vt = viewport.transform
   const runs = []
   for (const item of content.items || []) {
@@ -485,6 +492,8 @@ export async function addOcrTextToPage(newDoc, pdfPage, content, fontHolder) {
 let lastFormFailures = 0
 // 1-based page numbers whose redaction could not be burned in on the last build.
 let lastUnflattenedRedactions = []
+// 1-based page numbers whose text edits could not be written on the last build.
+let lastEditFailures = []
 
 async function buildOutputDoc() {
   const newDoc = await PDFDocument.create()
@@ -495,6 +504,8 @@ async function buildOutputDoc() {
   let formFailures = 0
   let markupFont = null
   const textFont = {}
+  const editFonts = new Map()
+  const editFailures = []
   async function getSrcDoc(sourceId) {
     if (srcDocs.has(sourceId)) return srcDocs.get(sourceId)
     const bytes = await getSourceBytes(sourceId)
@@ -565,10 +576,22 @@ async function buildOutputDoc() {
       // a page back to 0 would otherwise be ignored.
       pageToAdd.setRotation(degrees(normalizeRotation(entry.rotation)))
 
+      // Text edits first: they rewrite the copied page's own content stream.
+      const edits = entry.originalIndex === -1 ? [] : pageAnnots.filter(isTextEdit)
+      if (edits.length) {
+        try {
+          await applyTextEditsToPdfPage(newDoc, pageToAdd, edits, editFonts)
+        } catch (err) {
+          console.error('could not apply text edits', err)
+          editFailures.push(pageIndex + 1)
+        }
+      }
+
       const ocr = ocrTextFor(entry)
       if (ocr) {
         try {
-          await addOcrTextToPage(newDoc, pageToAdd, ocr, textFont)
+          // Recognized text under an edited line is replaced by the edit.
+          await addOcrTextToPage(newDoc, pageToAdd, applyTextEdits(ocr, edits, { replacements: false }), textFont)
         } catch (err) {
           console.error('could not add recognized text', err)
         }
@@ -594,6 +617,7 @@ async function buildOutputDoc() {
     if (Object.keys(appState.formFields).length) rebuildAcroForm(newDoc)
     lastFormFailures = formFailures
     lastUnflattenedRedactions = unflattened
+    lastEditFailures = editFailures
 
     for (const sig of appState.signatures) {
       if (sig.pageIndex < 0 || sig.pageIndex >= appState.pages.length) continue
@@ -713,6 +737,10 @@ export function redactionFallbackMessage(pageNumbers) {
 function reportSaved() {
   if (lastUnflattenedRedactions.length) {
     showErrorModal(redactionFallbackMessage(lastUnflattenedRedactions))
+    return
+  }
+  if (lastEditFailures.length) {
+    showErrorModal(`Saved, but the text edits on page ${lastEditFailures.join(', ')} could not be written.`)
     return
   }
   showToast(

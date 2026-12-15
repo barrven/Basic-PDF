@@ -78,7 +78,7 @@ Functional specification of a desktop PDF editor, extracted from the current imp
 
 ## 6b. Markup tools
 
-- A Markup ribbon, expanded from a toolbar button, holds: Highlight and Redact (act on selected text), Text, Rectangle, Ellipse, Line and Freehand draw (click/drag on a page), a color picker and a line-thickness picker, and the Signature button with its saved-signatures menu.
+- A Markup ribbon, expanded from a toolbar button, holds: Highlight and Redact (act on selected text), Edit text (change the document's own text, see `feature-edit-text.md`), Text, Rectangle, Ellipse, Line and Freehand draw (click/drag on a page), a color picker and a line-thickness picker, and the Signature button with its saved-signatures menu.
 - Text: click the page, type, click away to finish (Ctrl+Enter also finishes). Shapes and lines are stroke-only. Items can be selected by clicking and deleted with Delete/Backspace.
 - Markup is saved as real vector content in the PDF (text uses a standard Helvetica font, so characters outside Latin-1 are replaced with "?"). On a page that is flattened for redaction, markup is painted into the image.
 - Escape leaves the active tool. Markup follows page identity like other overlays and is covered by undo/redo.

@@ -1549,6 +1549,38 @@ body.markup-tool-active .annot-redact-rect {
   pointer-events: none;
 }
 
+/* ─────────── Edit text ─────────── */
+
+.preview-page .text-edit-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.text-edit-layer .text-edit-item {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  overflow: visible;
+}
+
+.text-edit-editor {
+  position: absolute;
+  z-index: 5;
+  box-sizing: content-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 1px dashed var(--accent);
+  white-space: pre;
+}
+
+body.text-edit-tool .preview-page {
+  cursor: text;
+}
+
 /* ─────────── Form fields ─────────── */
 
 .preview-page .annot-form-layer {

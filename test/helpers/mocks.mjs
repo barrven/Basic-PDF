@@ -53,7 +53,7 @@ export function installMocks() {
     'textLayerFromSelection', 'getPageViewByIndex', 'textSelectionIsActive', 'textSelectionIsNonCollapsed',
     'selectAllTextInActiveLayer', 'applyFindHighlights', 'applyFindHighlightsForPage', 'setCurrentFindHighlight',
     'scrollCurrentFindMatchIntoView', 'clearFindHighlights', 'renderSignatureOverlays', 'renderAnnotationOverlays',
-    'scrollPreviewToFocused', 'refreshPageTextLayers', 'getCurrentScale', 'getCurrentPageDimensions', 'cancelPlacementOnEscape',
+    'scrollPreviewToFocused', 'refreshPageTextLayers', 'refreshTextLayersAt', 'getCurrentScale', 'getCurrentPageDimensions', 'cancelPlacementOnEscape',
   ]
   mock.module(src('preview.js'), {
     exports: Object.fromEntries(previewStubs.map((n) => [n, noop])),
