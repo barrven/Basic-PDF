@@ -47,3 +47,4 @@ Released in 4.0.0 (previous release: 3.1.3). This is a major release: Basic PDF 
 | #8 | Format and validate form fields like Acrobat (dates, numbers, phone, ranges) |
 | #9 | Add Edit text: change a page's existing text |
 | #10 | Open password-protected PDFs and keep existing signatures valid |
+| #16 | Update Tauri to 2.13 and the Rust lockfile to clear the `glib`, `proc-macro-error` and `chrono` advisories |
