@@ -2,7 +2,7 @@ import {
   PDFDocument, StandardFonts, rgb, PDFName, PDFString, PDFDict, PDFRawStream, decodePDFRawStream,
 } from '../../node_modules/pdf-lib/dist/pdf-lib.esm.js'
 
-export { PDFDocument, PDFName, PDFDict }
+export { PDFDocument, PDFName, PDFDict, PDFString }
 
 // 1x1 PNG as a data URL (a stand-in signature image).
 export const PNG_DATA_URL =

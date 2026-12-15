@@ -1,4 +1,4 @@
-import { appState, dispatch } from './state.js'
+import { appState, dispatch, isAllowed } from './state.js'
 import { getPdfDocFor, getPageTextContent } from './renderer.js'
 import { runButtonAction, runCalculations, extraActionsFor, fieldHiddenOverride, clearVisibility } from './form-actions.js'
 import { showToast } from './main.js'
@@ -252,6 +252,8 @@ export async function renderFormLayer(view, page, viewport, entry) {
     wrap.dataset.vh = String(height / scale)
     const control = makeControl(annot, key, height, scale)
     if (annot.readOnly) control.readOnly = true
+    // The document's security settings or certification forbid filling in.
+    if (!isAllowed('fillForms') && control.tagName !== 'BUTTON') control.disabled = true
     control.dataset.key = key
     setWidgetVisibility(wrap)
     wrap.appendChild(control)

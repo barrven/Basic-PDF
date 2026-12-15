@@ -53,6 +53,9 @@
       new Uint8Array(
         await invoke('sign_pdf', toBytes(pdfBytes), { headers: { 'x-identity': header(identityId) } }),
       ),
+    // ranges: one [a, b, c, d] /ByteRange per signature; resolves one check per range.
+    verifySignatures: (pdfBytes, ranges) =>
+      invoke('verify_signatures', toBytes(pdfBytes), { headers: { 'x-byte-ranges': JSON.stringify(ranges) } }),
     confirm: (message, okLabel, title) => invoke('confirm_action', { message, okLabel: okLabel || 'OK', title }),
     promptUnsaved: (message) => invoke('prompt_unsaved', { message }),
     revealInFolder: (path) => invoke('reveal_in_folder', { path }),

@@ -601,11 +601,12 @@ pub fn sign_pdf(app: AppHandle, request: Request<'_>) -> CmdResult<Response> {
 
 // ------------------------------------------------------------------ tests --
 
+/// Shared by the signature-check tests in verify.rs.
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests_support {
     use super::*;
 
-    fn placeholder_pdf() -> Vec<u8> {
+    pub fn placeholder_pdf() -> Vec<u8> {
         let mut pdf = b"%PDF-1.7\n1 0 obj\n<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached ".to_vec();
         pdf.extend_from_slice(BYTE_RANGE_PLACEHOLDER);
         pdf.extend_from_slice(b" /Contents <");
@@ -613,6 +614,17 @@ mod tests {
         pdf.extend_from_slice(b"> >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n");
         pdf
     }
+
+    pub fn sign_with_new_identity(pdf: &[u8]) -> Vec<u8> {
+        let (key, cert) = make_self_signed("Test Signer").unwrap();
+        sign_pdf_bytes(pdf, &Key::P256(key), &[cert]).unwrap()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tests_support::placeholder_pdf;
+    use super::*;
 
     #[test]
     fn signs_placeholder_with_p256() {

@@ -17,8 +17,8 @@ Differences from the guide:
 - **Storage.** Identities live in `identities.json` in the app config folder. Each record's key material (PKCS#8 key and certificate chain as JSON) is protected with Windows DPAPI (`CryptProtectData`) and only decrypted inside `sign_pdf`. A PFX password is used once at import and is never stored. Protected storage is Windows-only; other platforms return an error.
 - **Placeholder format.** pdf-lib serializes `/ByteRange` as `[ 0 1234567890 1234567890 1234567890 ]` (spaces inside the brackets), and the shell searches for exactly that text. The `/Contents` placeholder is 12288 bytes. The signed save uses `useObjectStreams: false`.
 - **UI.** The signature modal and the saved-signatures popover both show "Also apply a cryptographic signature" with an identity picker; the popover also lists identities (with expiry and a self-signed tag) and has Import… / Create self-signed…. A stamp that will be signed shows a lock badge. The choice is remembered in `localStorage`. Reason and location fields are not exposed (the placeholder supports them).
-- **Already-signed PDFs.** Opening one shows a dismissible banner (`#notice-bar`): "Saving changes here will remove it." Signatures are still discarded on save.
-- **Limits kept from the guide:** one digital signature per document, no timestamping or revocation checks, no incremental update.
+- **Already-signed PDFs.** Superseded by `features/feature-encrypted-signed.md`: existing signatures are checked by the shell (`verify_signatures`), form fills and new digital signatures are saved incrementally, and other edits ask before removing the signatures.
+- **Limits kept from the guide:** one new digital signature per save, no timestamping or revocation checks. (Incremental updates were added later, see `features/feature-encrypted-signed.md`.)
 
 Verified by hand against OpenSSL: the CMS verifies for P-256 and RSA identities and fails after a single changed byte. The renderer's own output (with a form and a signature field) was signed and verified the same way. Adobe Reader / `pdfsig` were not available, so how Acrobat displays the signature has not been checked.
 

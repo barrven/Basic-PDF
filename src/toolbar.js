@@ -1,4 +1,6 @@
-import { appState, dispatch, createPageEntry, normalizeRotation, unrotatedPageSize } from './state.js'
+import { appState, dispatch, createPageEntry, normalizeRotation, unrotatedPageSize, isAllowed } from './state.js'
+import { openProtected } from './pdf-engine.js'
+import { PERMISSION_DENIED } from './security-text.js'
 import { withDocumentLoading } from './main.js'
 import { addPdfSource } from './renderer.js'
 import { showSignatureModal, toggleSigPopover } from './signature.js'
@@ -199,21 +201,31 @@ async function onToolbarClick(e) {
 
 export async function insertPdfFile() {
   if (appState.loading) return
+  if (!isAllowed('assemble')) {
+    showToast(PERMISSION_DENIED.assemble, 4000)
+    return
+  }
   const result = await window.nativeAPI.openFile()
   if (!result) return
   try {
     await withDocumentLoading(() => insertPdfFromOpenResult(result))
   } catch (err) {
     console.error(err)
-    showErrorModal('Could not insert this PDF. It may be corrupt or not a valid PDF.')
+    showErrorModal(err?.userMessage || 'Could not insert this PDF. It may be corrupt or not a valid PDF.')
   }
 }
 
 async function insertPdfFromOpenResult(result) {
   const { PDFDocument } = await import('../node_modules/pdf-lib/dist/pdf-lib.esm.js')
 
+  // A password-protected file is decrypted first; its pages join this
+  // document (and take on this document's protection, if any, when saved).
+  const opened = await openProtected(result.buffer, (result.path || '').split(/[\\/]/).pop())
+  if (!opened) return
+  const bytes = opened.bytes
+
   // Validate the file is a real PDF and get its page count.
-  const insertedDoc = await PDFDocument.load(result.buffer, { ignoreEncryption: true })
+  const insertedDoc = await PDFDocument.load(bytes, { ignoreEncryption: true })
   const insertCount = insertedDoc.getPageCount()
   if (insertCount === 0) return
 
@@ -221,7 +233,7 @@ async function insertPdfFromOpenResult(result) {
   // across sources at save time, so we avoid re-encoding the primary bytes
   // on every insert.
   const sourceId = `inserted-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  const insertedPdfJs = await addPdfSource(sourceId, result.buffer)
+  const insertedPdfJs = await addPdfSource(sourceId, bytes)
 
   const forms = await detectForms(sourceId)
   if (forms.xfa) showToast("The inserted PDF has an XFA form, which isn't supported. Its fields can't be filled.", 4500)
@@ -252,7 +264,7 @@ async function insertPdfFromOpenResult(result) {
   dispatch({
     type: 'INSERT_PAGES',
     sourceId,
-    sourceBytes: result.buffer,
+    sourceBytes: bytes,
     formFields: forms.fields,
     pages: newPages,
     focusedPage: insertAt,
