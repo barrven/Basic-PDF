@@ -2,7 +2,7 @@
 
 **Status:** implemented. Select text on a preview page, then highlight it or redact it. Both are saved into the PDF. This document describes the as-built behavior.
 
-This sits on top of the pdf.js text layer (`feature-select-text.md`). It is not in-place PDF text editing, and it is not OCR — image-only scans have nothing to select.
+This sits on top of the pdf.js text layer (`feature-select-text.md`). It is not in-place PDF text editing. Image-only scans have nothing to select until OCR has run (`feature-ocr.md`).
 
 ---
 
@@ -79,7 +79,7 @@ Pages with redactions show the document-loading overlay (`Saving…`) during `bu
 - **Not colored highlight presets.** One yellow.
 - **Not PDF `/Highlight` or `/Redact` annotation objects.** Other readers see burned-in appearance (and, for redacted pages, a flattened image).
 - **Not partial-page vector redaction.** A redacted page is flattened so the words cannot be extracted. Non-redacted text on that page also becomes an image.
-- **Not OCR.** Scanned pages with no text stream cannot be highlighted or redacted this way.
+- **Scans need OCR first.** Scanned pages with no text stream can be highlighted or redacted only after Edit → Recognize Text. Redacting a recognized scan flattens it like any page, and the recognized text outside the boxes is put back as invisible text.
 
 ---
 

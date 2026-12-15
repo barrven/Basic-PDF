@@ -35,6 +35,7 @@ export function installMocks() {
       getPdfDocBytes: () => null,
       getPage: async () => null,
       getPageTextContent: async () => ({ items: [] }),
+      getNativeTextContent: async () => ({ items: [] }),
       RENDER_PRIORITY: { PREVIEW: 0, THUMBNAIL: 1 },
       scheduleRender: noop,
       drawBlankPlaceholder: noop,
@@ -52,7 +53,7 @@ export function installMocks() {
     'textLayerFromSelection', 'getPageViewByIndex', 'textSelectionIsActive', 'textSelectionIsNonCollapsed',
     'selectAllTextInActiveLayer', 'applyFindHighlights', 'applyFindHighlightsForPage', 'setCurrentFindHighlight',
     'scrollCurrentFindMatchIntoView', 'clearFindHighlights', 'renderSignatureOverlays', 'renderAnnotationOverlays',
-    'scrollPreviewToFocused', 'getCurrentScale', 'getCurrentPageDimensions', 'cancelPlacementOnEscape',
+    'scrollPreviewToFocused', 'refreshPageTextLayers', 'getCurrentScale', 'getCurrentPageDimensions', 'cancelPlacementOnEscape',
   ]
   mock.module(src('preview.js'), {
     exports: Object.fromEntries(previewStubs.map((n) => [n, noop])),

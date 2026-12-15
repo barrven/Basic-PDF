@@ -14,8 +14,10 @@
     "test:rust": "node src-tauri/scripts/assemble-frontend.mjs && cargo test --lib --manifest-path src-tauri/Cargo.toml"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
     "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "^4.0.0"
+    "pdfjs-dist": "^4.0.0",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.0"

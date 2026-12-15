@@ -326,7 +326,7 @@ async function rasterizeRedactedPage(pdfJsDoc, entry, pageIndex) {
     bytes: await canvasToPngBytes(canvas),
     width: base.width,
     height: base.height,
-    textRuns: await collectVisibleTextRuns(page, viewport, pageIndex, scale),
+    textRuns: await collectVisibleTextRuns(page, viewport, pageIndex, scale, entry),
   }
 }
 
@@ -355,17 +355,25 @@ export function trimTextItem(str, left, width, top, bottom, redactRects) {
   }))
 }
 
-async function collectVisibleTextRuns(page, viewport, pageIndex, scale) {
+function ocrTextFor(entry) {
+  if (!entry || entry.originalIndex === -1) return null
+  return appState.ocrText?.[entry.sourceId + ':' + entry.originalIndex] || null
+}
+
+async function collectVisibleTextRuns(page, viewport, pageIndex, scale, entry) {
   const redactRects = []
   for (const a of appState.annotations) {
     if (a.type !== 'redact' || a.pageIndex !== pageIndex) continue
     for (const r of a.rects) redactRects.push(r)
   }
-  let content
-  try {
-    content = await page.getTextContent()
-  } catch {
-    return []
+  // An OCR'd scan has no text of its own; its recognized text goes back instead.
+  let content = ocrTextFor(entry)
+  if (!content) {
+    try {
+      content = await page.getTextContent()
+    } catch {
+      return []
+    }
   }
   const vt = viewport.transform
   const runs = []
@@ -435,6 +443,43 @@ async function addInvisibleText(newDoc, pageToAdd, runs, pageHeight, fontHolder)
     )
   }
   if (ops.length) pageToAdd.pushOperators(...ops)
+}
+
+// OCR text on a page copied as is: invisible text in the source page's own user
+// space (the space pdf.js text items use), so it lines up with the scanned
+// image at any /Rotate or media-box origin. Each line is stretched with the
+// text matrix to the width Tesseract measured.
+export async function addOcrTextToPage(newDoc, pdfPage, content, fontHolder) {
+  const items = (content?.items || []).filter((item) => item.str && item.transform)
+  if (!items.length) return 0
+  fontHolder.font ??= await newDoc.embedFont(StandardFonts.Helvetica)
+  const font = fontHolder.font
+  const supported = new Set(font.getCharacterSet())
+  pdfPage.setFont(font)
+  const fontKey = pdfPage.fontKey
+  const ops = []
+  for (const item of items) {
+    let text = ''
+    for (const ch of item.str) if (supported.has(ch.codePointAt(0))) text += ch
+    if (!text.trim()) continue
+    const t = item.transform
+    const natural = font.widthOfTextAtSize(text, 1)
+    const along = Math.hypot(t[0], t[1])
+    if (!(natural > 0) || !(along > 0) || !(item.width > 0)) continue
+    const sx = item.width / natural / along
+    ops.push(
+      pushGraphicsState(),
+      beginText(),
+      setTextRenderingMode(TextRenderingMode.Invisible),
+      setFontAndSize(fontKey, 1),
+      setTextMatrix(t[0] * sx, t[1] * sx, t[2], t[3], t[4], t[5]),
+      showText(font.encodeText(text)),
+      endText(),
+      popGraphicsState(),
+    )
+  }
+  if (ops.length) pdfPage.pushOperators(...ops)
+  return ops.length / 8
 }
 
 let lastFormFailures = 0
@@ -520,6 +565,15 @@ async function buildOutputDoc() {
       // a page back to 0 would otherwise be ignored.
       pageToAdd.setRotation(degrees(normalizeRotation(entry.rotation)))
 
+      const ocr = ocrTextFor(entry)
+      if (ocr) {
+        try {
+          await addOcrTextToPage(newDoc, pageToAdd, ocr, textFont)
+        } catch (err) {
+          console.error('could not add recognized text', err)
+        }
+      }
+
       if (highlights.length) {
         drawAnnotRectsOnPage(pageToAdd, highlights, {
           color: rgb(HIGHLIGHT_RGB.r, HIGHLIGHT_RGB.g, HIGHLIGHT_RGB.b),
@@ -576,6 +630,7 @@ export function canSaveIncrementally() {
   if (!appState.originalBytes) return false
   if (Object.keys(appState.sources).length) return false
   if (appState.annotations.length) return false
+  if (Object.keys(appState.ocrText || {}).length) return false
   const opened = appState.openedPages
   if (appState.pages.length !== opened.length) return false
   for (let i = 0; i < opened.length; i++) {

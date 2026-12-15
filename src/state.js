@@ -178,6 +178,10 @@ export const appState = {
   formFields: {},
   // User edits to form fields: `${sourceId}:${fieldName}` -> value.
   fieldValues: {},
+  // Text recognized by OCR on image-only pages, per source page:
+  // `${sourceId}:${originalIndex}` -> pdf.js-shaped TextContent ({ items, styles }).
+  // Not part of undo history; cleared when a file is opened or closed.
+  ocrText: {},
   selectedPages: new Set(),
   focusedPage: 0,
   zoom: null,
@@ -211,6 +215,9 @@ export function permissionFor(action) {
       return action.annotation?.type === 'redact' ? 'modify' : 'annotate'
     case 'SET_FIELD_VALUE':
       return 'fillForms'
+    case 'SET_OCR_TEXT':
+      // Recognized text is written into the page.
+      return 'modify'
     default:
       return null
   }
@@ -289,6 +296,7 @@ export function dispatch(action) {
       appState.annotations = []
       appState.formFields = action.formFields || {}
       appState.fieldValues = {}
+      appState.ocrText = {}
       appState.selectedPages = action.pages.length > 0 ? new Set([0]) : new Set()
       appState.focusedPage = 0
       appState.dirty = false
@@ -316,6 +324,7 @@ export function dispatch(action) {
       appState.annotations = []
       appState.formFields = {}
       appState.fieldValues = {}
+      appState.ocrText = {}
       appState.selectedPages = new Set()
       appState.focusedPage = 0
       appState.dirty = false
@@ -507,6 +516,13 @@ export function dispatch(action) {
       // checks[i] belongs to docSignatures[i]; ignored if another file was opened meanwhile.
       if (action.originalBytes !== appState.originalBytes) break
       appState.docSignatures = appState.docSignatures.map((s, i) => ({ ...s, check: action.checks[i] || s.check }))
+      break
+    }
+    case 'SET_OCR_TEXT': {
+      // action.results: { [`${sourceId}:${originalIndex}`]: TextContent }
+      if (!action.results || !Object.keys(action.results).length) break
+      appState.ocrText = { ...appState.ocrText, ...action.results }
+      markEdited()
       break
     }
     case 'SET_FILE_PATH': {

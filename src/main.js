@@ -1,7 +1,7 @@
 import { appState, dispatch, subscribe } from './state.js'
 import { initToolbar, updateToolbar, updatePageCounter, updateZoomLabel } from './toolbar.js'
 import { initSidebar, renderThumbnails, updateSelectionStyles, scrollFocusedIntoView } from './sidebar.js'
-import { initPreview, renderPreview, renderSignatureOverlays, renderAnnotationOverlays, scrollPreviewToFocused, whenPreviewIdle } from './preview.js'
+import { initPreview, refreshPageTextLayers, renderPreview, renderSignatureOverlays, renderAnnotationOverlays, scrollPreviewToFocused, whenPreviewIdle } from './preview.js'
 import { initSignature } from './signature.js'
 import { initAnnotate } from './annotate.js'
 import { initShortcuts } from './shortcuts.js'
@@ -17,6 +17,7 @@ import { initOutline } from './outline.js'
 import { initForms } from './forms.js'
 import { initIdentities } from './identities.js'
 import { initSecurityUi } from './security-ui.js'
+import { suggestOcrIfScanned } from './ocr.js'
 
 // ─────────── Toast ───────────
 
@@ -96,6 +97,7 @@ let prevState = {
   pagesRef: null,
   signaturesRef: null,
   annotationsRef: null,
+  ocrTextRef: null,
   selectedPagesRef: null,
   focusedPage: -1,
   zoom: 'init',
@@ -140,18 +142,28 @@ export function render() {
   const selectedAnnotChanged = prevState.selectedAnnotation !== appState.selectedAnnotation
   const lengthChanged = prevState.pagesLength !== appState.pages.length
   const redactCount = appState.annotations.filter((a) => a.type === 'redact').length
+  const ocrChanged = prevState.ocrTextRef !== appState.ocrText
 
   if (pagesChanged || fileChanged) {
     renderThumbnails().catch((e) => console.error(e))
   }
-  if (pagesChanged || fileChanged || redactCount !== prevState.redactCount) {
+  if (pagesChanged || fileChanged || ocrChanged || redactCount !== prevState.redactCount) {
     onSearchDocumentChanged()
   }
   if (pagesChanged || zoomChanged || fileChanged) {
     renderPreview().catch((e) => console.error(e))
-  } else if (sigsChanged || selectedSigChanged || annotsChanged || selectedAnnotChanged) {
+  } else if (ocrChanged) {
+    // New OCR text: rebuild only the text layers of the pages it belongs to.
+    const prev = prevState.ocrTextRef || {}
+    const changed = new Set(Object.keys(appState.ocrText).filter((k) => appState.ocrText[k] !== prev[k]))
+    if (changed.size) refreshPageTextLayers(changed).catch((e) => console.error(e))
+  }
+  if (!(pagesChanged || zoomChanged || fileChanged)) {
     if (sigsChanged || selectedSigChanged) renderSignatureOverlays()
     if (annotsChanged || selectedAnnotChanged) renderAnnotationOverlays()
+  }
+  if (fileChanged && appState.filePath) {
+    suggestOcrIfScanned().catch((e) => console.error(e))
   }
   if (focusedChanged && !pagesChanged && !zoomChanged && !fileChanged) {
     scrollPreviewToFocused()
@@ -180,6 +192,7 @@ export function render() {
     pagesRef: appState.pages,
     signaturesRef: appState.signatures,
     annotationsRef: appState.annotations,
+    ocrTextRef: appState.ocrText,
     selectedPagesRef: appState.selectedPages,
     focusedPage: appState.focusedPage,
     zoom: appState.zoom,

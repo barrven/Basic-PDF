@@ -47,6 +47,7 @@ Functional specification of a desktop PDF editor, extracted from the current imp
 - Find UI shows current match index and total (e.g. "3 of 12") with a distinct "still counting" state while a large document is still being scanned, next/previous navigation with wrap-around, and on-page highlighting of matches.
 - Blank pages are skipped by search.
 - Search results exclude any text that is covered by a redaction.
+- OCR for scanned pages (Edit → Recognize Text): image-only pages get recognized English text, on the device, so they can be selected, copied, searched, highlighted and redacted like any other page. Saving writes that text into the file as an invisible layer. Opening a file whose first pages have no text suggests it.
 
 ## 5. Highlighting & redaction
 
@@ -116,7 +117,8 @@ Open, Save, Save As, Undo, Redo, Find, Highlight-selection, Rotate left/right, S
 ## 11. Explicitly out of scope today (candidate future features)
 
 Not implemented in the current app; worth considering when exploring a new design, but not required for parity:
-- Editing existing PDF text or images; OCR for scanned pages.
+- Editing existing PDF text or images.
+- OCR in languages other than English.
 - Markup beyond the listed tools: arrows, sticky notes/comments, fonts and sizes other than the default, moving or resizing a shape after it is drawn, highlight color presets.
 - Saving highlights/redactions as standard PDF annotation objects (they are burned into page content).
 - Flatten-on-save for form fields; XFA forms.
