@@ -16,6 +16,7 @@ import { initMarkup } from './markup.js'
 import { initOutline } from './outline.js'
 import { initForms } from './forms.js'
 import { initIdentities } from './identities.js'
+import { initSecurityUi } from './security-ui.js'
 
 // ─────────── Toast ───────────
 
@@ -34,11 +35,20 @@ export function showToast(message, ms = 2000) {
 }
 
 // Persistent, dismissible banner under the toolbar (unlike a toast it stays).
-export function showNotice(message) {
+// action: optional { label, run } for a button in the banner.
+let noticeAction = null
+
+export function showNotice(message, action = null) {
   const bar = document.getElementById('notice-bar')
   const text = document.getElementById('notice-text')
   if (!bar || !text) return
   text.textContent = message
+  const btn = document.getElementById('notice-action')
+  noticeAction = action?.run || null
+  if (btn) {
+    btn.hidden = !action
+    btn.textContent = action?.label || ''
+  }
   bar.hidden = false
 }
 
@@ -206,6 +216,8 @@ function init() {
   initPreview()
   initMarkup()
   document.getElementById('notice-close')?.addEventListener('click', hideNotice)
+  document.getElementById('notice-action')?.addEventListener('click', () => noticeAction?.())
+  initSecurityUi()
   initForms()
   initIdentities()
   initSignature()

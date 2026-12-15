@@ -5,8 +5,12 @@ import {
 } from '../node_modules/pdf-lib/dist/pdf-lib.esm.js'
 import { appState, dispatch, PRIMARY_SOURCE_ID, createPageEntry, normalizeRotation, unrotatedPageSize } from './state.js'
 import { setPrimarySource, clearPdfSources, openIsolatedPdf } from './renderer.js'
-import { showToast, showErrorModal, showNotice, hideNotice, withDocumentLoading } from './main.js'
-import { addSignaturePlaceholder, documentHasSignature, SIGNED_SAVE_OPTIONS } from './pdf-signature.js'
+import { showToast, showErrorModal, hideNotice, withDocumentLoading } from './main.js'
+import { addSignaturePlaceholder, readDocumentSignatures, clearSignatures, SIGNED_SAVE_OPTIONS } from './pdf-signature.js'
+import { decryptPdf, encryptPdfBytes, FULL_PERMISSIONS } from './pdf-crypto.js'
+import { beginIncrementalUpdate, finishIncrementalUpdate } from './pdf-incremental.js'
+import { askPassword } from './security-ui.js'
+import { PERMISSION_DENIED, signatureLossMessage } from './security-text.js'
 import { detectForms, applyFormValuesToStorage } from './forms.js'
 import { applyFieldValues, rebuildAcroForm, stripWidgetPageRefs } from './forms-save.js'
 import { isMarkup, embedMarkupFont, drawMarkupOnPdfPage, drawMarkupOnCanvas } from './markup-save.js'
@@ -78,13 +82,74 @@ export function initOsFileOpen() {
   })
 }
 
+// Thrown for a file we can read but not decrypt; the message is for the user.
+class UnsupportedEncryptionError extends Error {
+  get userMessage() { return this.message }
+}
+
+// Decrypts a password-protected file, asking for the password as needed.
+// Resolves { bytes, security } (security null for a plain file), or null when
+// the user cancels the password prompt.
+export async function openProtected(bytes, fileName) {
+  let result = await decryptPdf(bytes, '')
+  if (result.status === 'plain') return { bytes, security: null }
+  let retry = false
+  while (result.status === 'password') {
+    const password = await askPassword(fileName, { retry })
+    if (password == null) return null
+    result = await decryptPdf(bytes, password)
+    retry = true
+  }
+  if (result.status === 'unsupported') {
+    throw new UnsupportedEncryptionError(result.reason === 'certificate'
+      ? 'This PDF is protected with certificate security, which Basic PDF cannot open yet.'
+      : 'This PDF uses an encryption method Basic PDF cannot open.')
+  }
+  return { bytes: result.bytes, security: result.security }
+}
+
+// What the document lets the user do: its security settings combined with the
+// DocMDP level of a certification signature. null when nothing is restricted.
+export function effectivePermissions(security, docMdp) {
+  const restricted = security && !security.owner
+  if (!restricted && !docMdp) return null
+  const p = { ...(restricted ? security.permissions : FULL_PERMISSIONS) }
+  if (docMdp) {
+    p.modify = false
+    p.assemble = false
+    if (docMdp < 3) p.annotate = false
+    if (docMdp < 2) p.fillForms = false
+  }
+  return Object.values(p).every(Boolean) ? null : p
+}
+
+// Asks the shell to check the signatures against the original bytes. Results
+// arrive later as SET_SIGNATURE_CHECKS.
+export async function checkDocumentSignatures() {
+  const originalBytes = appState.originalBytes
+  const sigs = appState.docSignatures
+  if (!originalBytes || !sigs.length || !window.nativeAPI?.verifySignatures) return
+  const ranges = sigs.map((s) => s.byteRange || [0, 0, 0, 0])
+  let checks
+  try {
+    checks = await window.nativeAPI.verifySignatures(originalBytes, ranges)
+  } catch (err) {
+    console.error('signature check failed', err)
+    checks = sigs.map(() => ({ status: 'error', intact: false, problem: String(err?.message || err) }))
+  }
+  dispatch({ type: 'SET_SIGNATURE_CHECKS', originalBytes, checks })
+}
+
 export async function loadFromBytes(filePath, bytes) {
   try {
+    const opened = await openProtected(bytes, basename(filePath))
+    if (!opened) return false
+    const plainBytes = opened.bytes
     // Validate it loads with pdf-lib (catches malformed files).
-    const validated = await PDFDocument.load(bytes, LOAD_OPTS)
-    const alreadySigned = documentHasSignature(validated)
+    const validated = await PDFDocument.load(plainBytes, LOAD_OPTS)
+    const sigInfo = readDocumentSignatures(validated)
     hideNotice()
-    const pdfDoc = await setPrimarySource(bytes)
+    const pdfDoc = await setPrimarySource(plainBytes)
     const pageCount = pdfDoc.numPages
     const pages = []
     for (let i = 0; i < pageCount; i++) {
@@ -100,19 +165,26 @@ export async function loadFromBytes(filePath, bytes) {
     dispatch({
       type: 'OPEN_FILE',
       path: filePath,
-      bytes: bytes,
+      bytes: plainBytes,
+      originalBytes: bytes,
+      security: opened.security,
+      permissions: effectivePermissions(opened.security, sigInfo.docMdp),
+      docSignatures: sigInfo.signatures,
+      docMdp: sigInfo.docMdp,
+      emptySignatureFields: sigInfo.emptyFields.length,
       pages,
       formFields: forms.fields,
     })
-    if (alreadySigned) {
-      showNotice('This PDF already has a digital signature. Saving changes here will remove it.')
-    }
+    checkDocumentSignatures()
     if (forms.xfa) {
       showToast("This PDF uses an XFA form, which isn't supported. Its fields can't be filled.", 4500)
     }
+    return true
   } catch (err) {
     console.error(err)
-    showErrorModal('Could not open this file. It may be corrupt or not a valid PDF.')
+    showErrorModal(err instanceof UnsupportedEncryptionError
+      ? err.message
+      : 'Could not open this file. It may be corrupt or not a valid PDF.')
     throw err
   }
 }
@@ -382,6 +454,9 @@ async function buildOutputDoc() {
     if (srcDocs.has(sourceId)) return srcDocs.get(sourceId)
     const bytes = await getSourceBytes(sourceId)
     const doc = await PDFDocument.load(bytes, LOAD_OPTS)
+    // A rebuilt document can't keep old signatures: leave their fields empty
+    // rather than carry signatures that no longer match the bytes.
+    clearSignatures(doc)
     // Fill in the user's form edits while the source still owns its AcroForm.
     formFailures += applyFieldValues(doc, sourceId, appState.fieldValues)
     if (Object.keys(appState.formFields).length) stripWidgetPageRefs(doc)
@@ -486,19 +561,81 @@ function pendingDigitalSignature() {
   return appState.signatures.find((s) => s.digital && s.identityId && s.pageIndex < appState.pages.length) || null
 }
 
-// buildOutputDoc() plus, when a digital signature is pending, the signing step.
-// Signing must be the last thing that touches the bytes.
-async function buildOutputBytes() {
-  const newDoc = await buildOutputDoc()
-  const sig = pendingDigitalSignature()
-  if (!sig) return newDoc.save()
-  addSignaturePlaceholder(newDoc, newDoc.getPage(sig.pageIndex), sig, {
+function signatureMeta(sig) {
+  return {
     name: sig.signerLabel || '',
     reason: sig.reason || '',
     location: sig.location || '',
-  })
-  const unsigned = await newDoc.save(SIGNED_SAVE_OPTIONS)
+  }
+}
+
+// True when every edit can be written as an incremental update to the original
+// file, which keeps its existing signatures valid: the pages are untouched and
+// the only changes are form entries and at most one digital signature.
+export function canSaveIncrementally() {
+  if (!appState.originalBytes) return false
+  if (Object.keys(appState.sources).length) return false
+  if (appState.annotations.length) return false
+  const opened = appState.openedPages
+  if (appState.pages.length !== opened.length) return false
+  for (let i = 0; i < opened.length; i++) {
+    const p = appState.pages[i]
+    if (p.sourceId !== PRIMARY_SOURCE_ID || p.originalIndex !== opened[i].originalIndex || p.rotation !== opened[i].rotation) {
+      return false
+    }
+  }
+  const stamps = appState.signatures.filter((s) => s.pageIndex >= 0 && s.pageIndex < appState.pages.length)
+  return stamps.every((s) => s.digital && s.identityId) && stamps.length <= 1
+}
+
+// Saving must rebuild a document that has signatures: they will be lost.
+function saveRemovesSignatures() {
+  return appState.docSignatures.length > 0 && !canSaveIncrementally()
+}
+
+// Appends the edits to the original file instead of rebuilding it.
+async function buildIncrementalBytes() {
+  const session = await beginIncrementalUpdate(appState.originalBytes, appState.fileBytes, appState.security)
+  const doc = session.doc
+  lastFormFailures = applyFieldValues(doc, PRIMARY_SOURCE_ID, appState.fieldValues)
+  lastUnflattenedRedactions = []
+  const sig = pendingDigitalSignature()
+  if (sig) {
+    const image = await embedSignatureImage(doc, sig.dataUrl)
+    addSignaturePlaceholder(doc, doc.getPage(sig.pageIndex), sig, signatureMeta(sig), { appearanceImage: image })
+  }
+  const bytes = await finishIncrementalUpdate(session)
+  return sig ? window.nativeAPI.signPdf(bytes, sig.identityId) : bytes
+}
+
+// buildOutputDoc() plus, when a digital signature is pending, the signing step.
+// Signing must be the last thing that touches the bytes. A password-protected
+// document is encrypted again (before signing, so the signature covers the
+// encrypted file).
+async function buildOutputBytes() {
+  if (appState.docSignatures.length && canSaveIncrementally()) return buildIncrementalBytes()
+  const newDoc = await buildOutputDoc()
+  const sig = pendingDigitalSignature()
+  const security = appState.security
+  if (!sig) {
+    if (!security) return newDoc.save()
+    return encryptPdfBytes(await newDoc.save({ useObjectStreams: false }), security)
+  }
+  addSignaturePlaceholder(newDoc, newDoc.getPage(sig.pageIndex), sig, signatureMeta(sig))
+  let unsigned = await newDoc.save(SIGNED_SAVE_OPTIONS)
+  if (security) unsigned = await encryptPdfBytes(unsigned, security)
   return window.nativeAPI.signPdf(unsigned, sig.identityId)
+}
+
+// Before a save: refuse what a certified document forbids, and confirm losing
+// existing signatures. Resolves false to cancel the save.
+async function confirmSaveAllowed() {
+  if (appState.docMdp === 1 && appState.dirty && !canSaveIncrementally()) {
+    showErrorModal('This document is certified and does not allow changes, so it cannot be saved with your edits.')
+    return false
+  }
+  if (!saveRemovesSignatures()) return true
+  return !!(await window.nativeAPI.confirm(signatureLossMessage(appState.docSignatures.length), 'Save anyway', 'Remove signatures?'))
 }
 
 // Clear the dirty flag only if nothing was edited since the bytes were built;
@@ -532,6 +669,7 @@ function reportSaved() {
 export async function saveDocument(targetPath) {
   if (!appState.filePath) return
   try {
+    if (!(await confirmSaveAllowed())) return
     const revision = appState.editRevision
     const bytes = await buildOutputBytes()
     await window.nativeAPI.saveFile(targetPath, bytes)
@@ -569,6 +707,7 @@ export async function closeFile() {
 export async function saveAs() {
   if (!appState.filePath) return
   try {
+    if (!(await confirmSaveAllowed())) return
     const revision = appState.editRevision
     const bytes = hasRedactions() || pendingDigitalSignature()
       ? await withDocumentLoading(buildOutputBytes, 'Saving…')
@@ -592,6 +731,10 @@ const PRINT_MAX_EDGE = 2200 // px on the long edge, about 200 dpi on Letter/A4
 
 export async function printDocument() {
   if (!appState.filePath) return
+  if (appState.permissions && appState.permissions.print === false) {
+    showToast(PERMISSION_DENIED.print, 4000)
+    return
+  }
   let root = null
   const urls = []
   const cleanup = () => {

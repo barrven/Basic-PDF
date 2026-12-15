@@ -6,12 +6,12 @@ import { mock } from 'node:test'
 
 const src = (name) => new URL(`../../src/${name}`, import.meta.url).href
 
-export const calls = { toasts: [], errors: [], notices: [], saved: [], signed: [] }
+export const calls = { toasts: [], errors: [], notices: [], saved: [], signed: [], passwordPrompts: [], confirms: [] }
 
 const noop = () => {}
 
 // What the stubbed pdf.js reports for the open document (set per test).
-export const fake = { pdfjs: null }
+export const fake = { pdfjs: null, passwords: [] }
 
 export function installMocks() {
   mock.module(src('main.js'), {
@@ -62,6 +62,19 @@ export function installMocks() {
       initSignature: noop, showSignatureModal: noop, hideSignatureModal: noop, enterPlacementMode: noop,
       exitPlacementMode: noop, isPlacing: () => false, handlePlacementMove: noop, handlePlacementClick: noop,
       toggleSigPopover: noop,
+    },
+  })
+  // The password prompt answers from fake.passwords (null = cancel), in order.
+  mock.module(src('security-ui.js'), {
+    exports: {
+      askPassword: async (name, opts) => {
+        calls.passwordPrompts.push({ name, retry: !!opts?.retry })
+        return fake.passwords.length ? fake.passwords.shift() : null
+      },
+      initSecurityUi: noop,
+      openSignaturesPanel: noop,
+      isPasswordPromptOpen: () => false,
+      isSignaturesPanelOpen: () => false,
     },
   })
   // annotate.js only needs pdf.js' 2x3 matrix multiply.

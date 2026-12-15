@@ -11,6 +11,7 @@ import { closeShortcutsModal, isShortcutsModalOpen } from './shortcuts-help.js'
 import { closeMenu, isMenuOpen } from './menubar.js'
 import { getActiveTool, setTool } from './markup.js'
 import { applyHighlightFromSelection, hideAnnotatePopover, isAnnotatePopoverOpen } from './annotate.js'
+import { isPasswordPromptOpen, isSignaturesPanelOpen } from './security-ui.js'
 
 export function initShortcuts() {
   document.addEventListener('keydown', onKeyDown)
@@ -46,7 +47,8 @@ function isTypingTarget(el) {
 function modalIsOpen() {
   const m = document.getElementById('modal-backdrop')
   const e = document.getElementById('error-modal-backdrop')
-  return (m && !m.hidden) || (e && !e.hidden) || isAboutModalOpen() || isShortcutsModalOpen() || isFeedbackModalOpen()
+  return (m && !m.hidden) || (e && !e.hidden) || isAboutModalOpen() || isShortcutsModalOpen() || isFeedbackModalOpen() ||
+    isPasswordPromptOpen() || isSignaturesPanelOpen()
 }
 
 async function onKeyDown(e) {

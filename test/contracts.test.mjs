@@ -52,9 +52,9 @@ describe('renderer <-> shell boundary', () => {
 
   test('every registered command is a real function in the shell', () => {
     const handler = /generate_handler!\[([\s\S]*?)\]/.exec(lib)[1]
-    const signing = read('src-tauri/src/signing.rs')
     for (const m of handler.matchAll(/((?:\w+::)+)?(\w+)\s*,/g)) {
-      const src = m[1] ? signing : lib
+      // signing::sign_pdf lives in src-tauri/src/signing.rs, and so on.
+      const src = m[1] ? read(`src-tauri/src/${m[1].replace(/::$/, '')}.rs`) : lib
       assert.match(src, new RegExp(`fn ${m[2]}\\b`), m[2])
     }
   })
