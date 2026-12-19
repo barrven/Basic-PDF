@@ -226,3 +226,27 @@ describe('feedback', () => {
     assert.match(read('src/menubar.js'), /id: 'feedback', label: 'Send Feedback…'/)
   })
 })
+
+describe('themes', () => {
+  const theme = read('src/theme.js')
+  const list = (re, text) => [...re.exec(text)[1].matchAll(/['"](\w+)['"]/g)].map((m) => m[1])
+  const modes = list(/const MODES = \[([^\]]*)\]/, theme)
+  const palettes = list(/const PALETTES = \[([^\]]*)\]/, theme)
+
+  test('the shell accepts exactly the preferences the picker offers', () => {
+    const shell = list(/const THEMES: \[&str; \d+\] = \[([^\]]*)\]/, read('src-tauri/src/lib.rs'))
+    assert.deepEqual(shell, [...modes, ...palettes])
+  })
+
+  test('every theme the renderer can set has a palette in style.css', () => {
+    const css = read('src/style.css')
+    for (const name of ['light', 'dark', ...palettes]) {
+      assert.match(css, new RegExp(`html\\[data-theme="${name}"\\]\\s*\\{`), name)
+    }
+  })
+
+  test('every named palette forces a light or dark window in the shell', () => {
+    const themeFor = /fn theme_for[\s\S]*?\n\}/.exec(read('src-tauri/src/lib.rs'))[0]
+    for (const name of palettes) assert.match(themeFor, new RegExp(`"${name}"`), name)
+  })
+})

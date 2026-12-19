@@ -94,7 +94,7 @@ Functional specification of a desktop PDF editor, extracted from the current imp
 
 ## 7. Appearance / theming
 
-- Light, dark, and "follow OS" display modes, switchable at runtime.
+- Light, dark, and "follow OS" display modes, plus four named colour themes (Nordic, Synthwave, Sage, Classic), switchable at runtime from the title-bar theme button.
 - Whole-app theme, including the title bar (which the app draws itself), updates immediately on change and on OS theme change when in "system" mode.
 
 ## 8. Application chrome & info
