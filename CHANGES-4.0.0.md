@@ -16,12 +16,16 @@ Released in 4.0.0 (previous release: 3.1.3). This is a major release: Basic PDF 
   - Values outside the allowed range are rejected with a message explaining why, and the previous value comes back.
   - Required fields are outlined in red while empty.
   - Calculated totals now read currency and percentage fields correctly.
+  - An entry that doesn't fit the field opens an "Invalid entry" dialog naming the field and the expected format, then puts the previous value back and returns you to the field.
+  - Date fields get a calendar button that opens a date picker and writes the chosen day in the field's own format, keeping any time of day already there.
+- **Four new themes.** The title-bar theme picker now offers Nordic and Synthwave (dark) and Sage and Classic (light), below System, Light and Dark.
 
 ## Fixed
 
 - **Rotating a page now moves its stamps, highlights, redactions and drawings with it.** Before, they stayed put, so a redaction box could end up over blank space and the text under it was saved in the clear.
 - **Edits made while a save was running are no longer marked as saved.** Closing the window after such an edit now prompts as it should.
 - **A redaction that could not be flattened no longer saves silently.** The save now ends with an error naming the affected pages, because their text is still extractable.
+- **Currency fields no longer show `u0024` instead of `$`.** Currency symbols written as escapes in a form's format scripts are now decoded.
 
 ## Security
 
@@ -48,3 +52,5 @@ Released in 4.0.0 (previous release: 3.1.3). This is a major release: Basic PDF 
 | #9 | Add Edit text: change a page's existing text |
 | #10 | Open password-protected PDFs and keep existing signatures valid |
 | #16 | Update Tauri to 2.13 and the Rust lockfile to clear the `glib`, `proc-macro-error` and `chrono` advisories |
+| #17 | Date fields: invalid-entry dialog, date picker, currency symbol fix |
+| #18 | Add Nordic, Synthwave, Sage and Classic themes |
