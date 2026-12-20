@@ -233,18 +233,22 @@ struct ThemeInfo {
     dark: bool,
 }
 
+/// Theme preferences the renderer can pick (`PREFERENCES` in src/theme.js).
+/// `system` follows the OS; the named palettes after `dark` are fixed.
+const THEMES: [&str; 7] = ["system", "light", "dark", "nordic", "synthwave", "sage", "classic"];
+
 fn normalize_theme(value: Option<&str>) -> &'static str {
-    match value {
-        Some("light") => "light",
-        Some("dark") => "dark",
-        _ => "system",
-    }
+    value
+        .and_then(|v| THEMES.iter().copied().find(|t| *t == v))
+        .unwrap_or("system")
 }
 
+/// Native window theme for a preference: the palettes force the light or
+/// dark window chrome that matches their colours.
 fn theme_for(preference: &str) -> Option<Theme> {
     match preference {
-        "light" => Some(Theme::Light),
-        "dark" => Some(Theme::Dark),
+        "light" | "sage" | "classic" => Some(Theme::Light),
+        "dark" | "nordic" | "synthwave" => Some(Theme::Dark),
         _ => None, // follow the OS
     }
 }

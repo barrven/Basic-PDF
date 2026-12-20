@@ -68,6 +68,82 @@ html[data-theme="light"] {
   --render-error-bg: #E8E8E8;
 }
 
+/* Named palettes (src/theme.js PALETTES). Nordic and Synthwave are dark,
+   Sage and Classic are light; the shell sets the native window theme to
+   match. --on-accent is the text colour on accent-filled buttons. */
+
+html[data-theme="nordic"] {
+  color-scheme: dark;
+  --bg: #2E3440;
+  --surface: #3B4252;
+  --border: #4C566A;
+  --accent: #88C0D0;
+  --on-accent: #2E3440;
+  --text-primary: #ECEFF4;
+  --text-muted: #A3ACBD;
+  --error: #D0767E;
+  --hover: rgba(236, 239, 244, 0.06);
+  --hover-strong: rgba(236, 239, 244, 0.10);
+  --overlay: rgba(25, 29, 37, 0.65);
+  --shadow: 0 8px 24px rgba(15, 18, 24, 0.5);
+  --page-shadow: 0 4px 20px rgba(15, 18, 24, 0.45);
+  --render-error-bg: #434C5E;
+}
+
+html[data-theme="synthwave"] {
+  color-scheme: dark;
+  --bg: #170F26;
+  --surface: #231637;
+  --border: #3D2759;
+  --accent: #FF3EA5;
+  --on-accent: #1A0B24;
+  --text-primary: #F5E9FF;
+  --text-muted: #A68BC7;
+  --error: #FF6B6B;
+  --hover: rgba(255, 62, 165, 0.08);
+  --hover-strong: rgba(255, 62, 165, 0.14);
+  --overlay: rgba(10, 4, 20, 0.7);
+  --shadow: 0 8px 24px rgba(255, 62, 165, 0.12), 0 8px 24px rgba(0, 0, 0, 0.5);
+  --page-shadow: 0 4px 24px rgba(54, 249, 246, 0.12);
+  --render-error-bg: #2E1D47;
+}
+
+html[data-theme="sage"] {
+  color-scheme: light;
+  --bg: #C9D3C4;
+  --surface: #F0F3EC;
+  --border: #C2CDBC;
+  --accent: #4F7F54;
+  --on-accent: #FFFFFF;
+  --text-primary: #1F2A1F;
+  --text-muted: #5D6B5B;
+  --error: #B8483F;
+  --hover: rgba(31, 42, 31, 0.06);
+  --hover-strong: rgba(31, 42, 31, 0.10);
+  --overlay: rgba(20, 30, 20, 0.45);
+  --shadow: 0 8px 24px rgba(31, 42, 31, 0.18);
+  --page-shadow: 0 4px 16px rgba(31, 42, 31, 0.16);
+  --render-error-bg: #E1E7DC;
+}
+
+html[data-theme="classic"] {
+  color-scheme: light;
+  --bg: #D6CFC0;
+  --surface: #F8F4EA;
+  --border: #CDC3B0;
+  --accent: #2F5597;
+  --on-accent: #FFFFFF;
+  --text-primary: #23201B;
+  --text-muted: #6B6355;
+  --error: #A93A2E;
+  --hover: rgba(35, 32, 27, 0.06);
+  --hover-strong: rgba(35, 32, 27, 0.10);
+  --overlay: rgba(30, 25, 15, 0.45);
+  --shadow: 0 8px 24px rgba(60, 45, 20, 0.2);
+  --page-shadow: 0 4px 16px rgba(60, 45, 20, 0.18);
+  --render-error-bg: #ECE5D6;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -425,7 +501,7 @@ button:disabled {
 }
 
 .outline-item.current {
-  background: rgba(79, 142, 247, 0.10);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
   color: var(--accent);
 }
 
@@ -501,7 +577,7 @@ button:disabled {
 
 .thumbnail-item.selected {
   border-color: var(--accent);
-  background: rgba(79, 142, 247, 0.10);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .thumbnail-item.selected .thumb-label {
@@ -1018,6 +1094,7 @@ button:disabled {
 }
 
 #error-modal,
+#form-warning-dialog,
 #about-modal {
   width: 440px;
   background: var(--surface);
@@ -1182,7 +1259,7 @@ button:disabled {
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: white;
+  color: var(--on-accent, white);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -1216,7 +1293,7 @@ button:disabled {
 
 #upload-zone.dragover {
   border-color: var(--accent);
-  background: rgba(79, 142, 247, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
 #upload-zone #upload-zone-text {
@@ -1356,6 +1433,13 @@ button:disabled {
 #theme-popover {
   min-width: 168px;
   max-width: 220px;
+  max-height: none;
+}
+
+.theme-separator {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--border);
 }
 
 .theme-option {
@@ -1375,7 +1459,7 @@ button:disabled {
 }
 
 .theme-option[aria-checked="true"] {
-  background: rgba(79, 142, 247, 0.10);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .theme-option-icon {
@@ -1664,6 +1748,61 @@ body.markup-tool-active .annot-form-layer .form-button {
 .form-widget input[type="radio"] {
   padding: 0;
   accent-color: var(--accent);
+}
+
+#form-warning-dialog {
+  padding: 0;
+  color: var(--text);
+}
+
+#form-warning-dialog::backdrop {
+  background: var(--overlay);
+}
+
+#form-warning-dialog .form-warning-field {
+  margin-top: 6px;
+  color: var(--text-muted, #6b7280);
+  font-size: 12px;
+}
+
+/* Date fields: room for the calendar button on the right. */
+.form-widget-date input[data-kind="text"] {
+  padding-right: 18px;
+}
+
+.form-date-box {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+}
+
+.form-date-button {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid #9db8e8;
+  background: #dbe6fb url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23334' stroke-width='1.3'%3E%3Crect x='2.5' y='3.5' width='11' height='10' rx='1'/%3E%3Cpath d='M2.5 6.5h11M5.5 2v3M10.5 2v3'/%3E%3C/svg%3E") center / 12px no-repeat;
+  cursor: pointer;
+}
+
+.form-date-button:hover {
+  background-color: #c9d9f7;
+}
+
+.form-date-picker {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .form-widget.form-widget-missing {
