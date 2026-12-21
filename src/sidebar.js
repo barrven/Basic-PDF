@@ -1,11 +1,13 @@
 import { appState, dispatch, createPageEntry, normalizeRotation } from './state.js'
 import { getPage, drawBlankPlaceholder, PAGE_SIZE_A4, visualPageSize, scheduleRender, RENDER_PRIORITY } from './renderer.js'
+import { movePagesTo, applyPageMove, selectPageWithModifiers, dragPagesFor, moveSelectedToStart, moveSelectedToEnd } from './page-order.js'
+import { openMovePagesDialog } from './organizer.js'
 
 const SIDEBAR_MIN = 160
 const SIDEBAR_MAX = 360
 const SIDEBAR_DEFAULT = 220
 
-let dragSourceIndex = null
+let dragIndices = null // pages carried by the current drag, in document order
 let rightClickIndex = null
 
 export function initSidebar() {
@@ -142,7 +144,7 @@ export async function renderThumbnails() {
   updateSelectionStyles()
 }
 
-async function renderThumbCanvas(entry, canvas, canvasMax) {
+export async function renderThumbCanvas(entry, canvas, canvasMax) {
   if (entry.originalIndex === -1) {
     const size = visualPageSize(PAGE_SIZE_A4.width, PAGE_SIZE_A4.height, entry.rotation)
     const scale = canvasMax / size.width
@@ -184,33 +186,42 @@ function getItemIndex(target) {
 function onThumbClick(e) {
   const idx = getItemIndex(e.target)
   if (idx === null) return
-  if (e.shiftKey) {
-    const start = Math.min(appState.focusedPage, idx)
-    const end = Math.max(appState.focusedPage, idx)
-    const next = new Set()
-    for (let i = start; i <= end; i++) next.add(i)
-    dispatch({ type: 'SET_SELECTED_PAGES', pages: next })
-    dispatch({ type: 'SET_FOCUSED_PAGE', page: idx })
-  } else if (e.ctrlKey || e.metaKey) {
-    const next = new Set(appState.selectedPages)
-    if (next.has(idx)) next.delete(idx)
-    else next.add(idx)
-    dispatch({ type: 'SET_SELECTED_PAGES', pages: next })
-  } else {
-    dispatch({ type: 'SET_SELECTED_PAGES', pages: new Set([idx]) })
-    dispatch({ type: 'SET_FOCUSED_PAGE', page: idx })
-  }
+  selectPageWithModifiers(idx, e)
 }
 
 function onDragStart(e) {
   const idx = getItemIndex(e.target)
   if (idx === null) return
-  dragSourceIndex = idx
+  dragIndices = dragPagesFor(idx)
+  if (dragIndices.length === 1 && !appState.selectedPages.has(idx)) {
+    dispatch({ type: 'SET_SELECTED_PAGES', pages: new Set([idx]) })
+  }
+  markDragging(true)
   e.dataTransfer.effectAllowed = 'move'
   // Required to allow drop in some browsers.
   try {
-    e.dataTransfer.setData('text/plain', String(idx))
+    e.dataTransfer.setData('text/plain', dragIndices.map((i) => i + 1).join(','))
   } catch {}
+  if (dragIndices.length > 1) setDragBadge(e, dragIndices.length)
+}
+
+// A small "3 pages" badge under the cursor instead of the one thumbnail's image.
+export function setDragBadge(e, count) {
+  const badge = document.createElement('div')
+  badge.className = 'page-drag-badge'
+  badge.textContent = `${count} pages`
+  document.body.appendChild(badge)
+  try {
+    e.dataTransfer.setDragImage(badge, -8, -8)
+  } catch {}
+  setTimeout(() => badge.remove(), 0)
+}
+
+function markDragging(on) {
+  const set = new Set(on ? dragIndices : [])
+  document.querySelectorAll('#thumbnail-list .thumbnail-item').forEach((el) => {
+    el.classList.toggle('dragging', set.has(Number(el.dataset.index)))
+  })
 }
 
 function onDragOver(e) {
@@ -244,26 +255,16 @@ function onDrop(e) {
   const targetIdx = Number(item.dataset.index)
   const rect = item.getBoundingClientRect()
   const before = e.clientY - rect.top < rect.height / 2
-  let insertAt = before ? targetIdx : targetIdx + 1
-
-  if (dragSourceIndex === null) return
-  if (insertAt === dragSourceIndex || insertAt === dragSourceIndex + 1) {
-    clearDropMarkers()
-    return
-  }
-  const newPages = [...appState.pages]
-  const [moved] = newPages.splice(dragSourceIndex, 1)
-  if (dragSourceIndex < insertAt) insertAt -= 1
-  newPages.splice(insertAt, 0, moved)
-  dispatch({ type: 'SET_PAGE_ORDER', pages: newPages })
-  // Move focus to new index of moved page.
-  dispatch({ type: 'SET_FOCUSED_PAGE', page: insertAt })
-  dispatch({ type: 'SET_SELECTED_PAGES', pages: new Set([insertAt]) })
+  const insertAt = before ? targetIdx : targetIdx + 1
+  const moving = dragIndices
   clearDropMarkers()
+  if (!moving) return
+  applyPageMove(movePagesTo(appState.pages, moving, insertAt), moving)
 }
 
 function onDragEnd() {
-  dragSourceIndex = null
+  markDragging(false)
+  dragIndices = null
   clearDropMarkers()
 }
 
@@ -284,12 +285,26 @@ async function onContextMenu(e) {
     'Rotate right',
     'Duplicate page',
     'Insert blank page after',
+    'Move to start',
+    'Move to end',
+    'Move to page…',
   ])
   if (!choice) return
   applyContextChoice(choice, rightClickIndex)
 }
 
 function applyContextChoice(choice, idx) {
+  if (choice.startsWith('Move to')) {
+    // Moves act on the selection when the clicked page is part of it.
+    const pages = dragPagesFor(idx)
+    if (choice === 'Move to start') moveSelectedToStart(pages)
+    else if (choice === 'Move to end') moveSelectedToEnd(pages)
+    else {
+      if (!appState.selectedPages.has(idx)) dispatch({ type: 'SET_SELECTED_PAGES', pages: new Set([idx]) })
+      openMovePagesDialog(pages)
+    }
+    return
+  }
   switch (choice) {
     case 'Delete page': {
       if (appState.pages.length <= 1) return

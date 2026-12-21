@@ -8,6 +8,8 @@ import { showErrorModal, showToast } from './main.js'
 import { setTool, markupHighlight, markupRedact } from './markup.js'
 import { detectForms } from './forms.js'
 import { snapZoom, ZOOM_MIN, ZOOM_MAX } from './zoom.js'
+import { toggleOrganizer } from './organizer.js'
+import { targetPages } from './page-order.js'
 
 const ICONS = {
   markup: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13l1-3 7-7 2 2-7 7z"/><path d="M9.5 4.5l2 2"/></svg>`,
@@ -19,6 +21,7 @@ const ICONS = {
   ellipse: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="8" cy="8" rx="6" ry="4.5"/></svg>`,
   line: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13L13 3"/></svg>`,
   draw: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11c2-5 4-6 5-3s2 2 3-1 2-2 4 0"/></svg>`,
+  organize: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/></svg>`,
   'add-signature': `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12c2-4 4-6 5-6s1 3 2 3 2-4 4-4"/><path d="M2 14h12"/></svg>`,
 }
 
@@ -65,6 +68,9 @@ export function initToolbar() {
   markupBtn.setAttribute('aria-expanded', 'false')
   markupBtn.setAttribute('aria-controls', 'markup-ribbon')
   bar.appendChild(markupBtn)
+
+  const organizeBtn = makeButton('toggle-organizer', 'Organize', 'organize', { title: 'Organize pages: see every page in a grid and reorder them (Ctrl+Shift+O)' })
+  bar.appendChild(organizeBtn)
 
   initMarkupRibbon()
 
@@ -181,6 +187,9 @@ async function onToolbarClick(e) {
     case 'toggle-markup':
       toggleMarkupRibbon()
       break
+    case 'toggle-organizer':
+      toggleOrganizer()
+      break
     case 'add-signature':
       e.stopPropagation()
       showSignatureModal()
@@ -276,9 +285,7 @@ async function insertPdfFromOpenResult(result) {
 }
 
 function targetPageIndices() {
-  if (appState.selectedPages.size > 0) return [...appState.selectedPages]
-  if (appState.pages.length === 0) return []
-  return [appState.focusedPage]
+  return targetPages()
 }
 
 export function deleteSelectedPages() {
@@ -322,6 +329,8 @@ export function updateToolbar() {
   if (zoomInBtn) zoomInBtn.disabled = !fileOpen || busy || currentZoom >= ZOOM_MAX
   const zoomLabelBtn = document.getElementById('zoom-label')
   if (zoomLabelBtn) zoomLabelBtn.disabled = !fileOpen || busy
+  const organizeBtn = document.querySelector('#toolbar [data-action="toggle-organizer"]')
+  if (organizeBtn) organizeBtn.disabled = !fileOpen || busy || appState.pages.length === 0
 }
 
 export function updatePageCounter() {

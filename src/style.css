@@ -592,6 +592,258 @@ button:disabled {
   border-bottom: 2px solid var(--accent);
 }
 
+.thumbnail-item.dragging,
+.organizer-tile.dragging {
+  opacity: 0.45;
+}
+
+/* Drag image for a multi-page drag ("3 pages"); off-screen until the browser snapshots it. */
+.page-drag-badge {
+  position: fixed;
+  top: -100px;
+  left: -100px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent, white);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* ---- Page organizer (grid view over the workspace) ---- */
+#organizer {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+#organizer[hidden] {
+  display: none;
+}
+
+.organizer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.organizer-bar h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+#organizer-status {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-family: "DM Mono", ui-monospace, monospace;
+}
+
+.organizer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+}
+
+.organizer-actions button,
+.organizer-move select,
+.organizer-move input,
+.organizer-size select {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.organizer-actions button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.organizer-actions button:disabled {
+  opacity: 0.4;
+}
+
+.organizer-move {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.organizer-move input {
+  width: 64px;
+}
+
+.organizer-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--border);
+}
+
+.organizer-size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.organizer-bar .btn-primary {
+  padding: 5px 14px;
+}
+
+.organizer-hint {
+  margin: 0;
+  padding: 6px 14px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+#organizer-grid {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 14px;
+  padding: 8px 14px 24px;
+}
+
+.organizer-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  user-select: none;
+}
+
+.organizer-tile:hover {
+  background: var(--hover);
+}
+
+.organizer-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.organizer-frame canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
+}
+
+.organizer-label {
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.organizer-tile.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.organizer-tile.selected .organizer-label {
+  color: var(--text-primary);
+}
+
+.organizer-tile.focused .organizer-label {
+  font-weight: 600;
+}
+
+.organizer-tile.drop-before::before,
+.organizer-tile.drop-after::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.organizer-tile.drop-before::before {
+  left: -10px;
+}
+
+.organizer-tile.drop-after::after {
+  right: -10px;
+}
+
+/* ---- Move pages dialog ---- */
+#move-pages-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+#move-pages-modal-backdrop[hidden] {
+  display: none;
+}
+
+#move-pages-modal {
+  width: 360px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.move-pages-row {
+  display: flex;
+  gap: 8px;
+}
+
+.move-pages-row select,
+.move-pages-row input {
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.move-pages-row select {
+  flex: 1;
+}
+
+.move-pages-row input {
+  width: 90px;
+}
+
 .render-error {
   background: var(--render-error-bg);
   color: var(--text-muted);
