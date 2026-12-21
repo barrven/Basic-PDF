@@ -20,6 +20,7 @@ import { initForms } from './forms.js'
 import { initIdentities } from './identities.js'
 import { initSecurityUi } from './security-ui.js'
 import { suggestOcrIfScanned } from './ocr.js'
+import { initOrganizer, isOrganizerOpen, renderOrganizer, updateOrganizerSelection, scrollToFocusedTile, closeOrganizer } from './organizer.js'
 
 // ─────────── Toast ───────────
 
@@ -189,6 +190,12 @@ export function render() {
   if (selChanged) {
     updateSelectionStyles()
   }
+  if (isOrganizerOpen()) {
+    if (fileChanged && !appState.filePath) closeOrganizer()
+    else if (pagesChanged || fileChanged) renderOrganizer()
+    else if (selChanged || focusedChanged) updateOrganizerSelection()
+    if (focusedChanged) scrollToFocusedTile()
+  }
   if (focusedChanged || pagesChanged) {
     scrollFocusedIntoView()
   }
@@ -244,6 +251,7 @@ function init() {
   initMenubar()
   initToolbar()
   initSidebar()
+  initOrganizer()
   initOutline()
   initPreview()
   initMarkup()

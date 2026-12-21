@@ -10,6 +10,7 @@ import { openShortcutsModal } from './shortcuts-help.js'
 import { closeThemePopover } from './theme.js'
 import { showToast, showErrorModal } from './main.js'
 import { openSignaturesPanel } from './security-ui.js'
+import { openOrganizer, openMovePagesDialog } from './organizer.js'
 
 // Each item: { id, label, shortcut?, run, enabled(ctx) } or { sep: true }.
 const MENUS = [
@@ -24,7 +25,7 @@ const MENUS = [
       { id: 'print', label: 'Print…', shortcut: 'Ctrl+P', run: () => printDocument(), enabled: (c) => c.fileOpen && !c.busy },
       { id: 'signatures', label: 'Signatures and Security…', run: () => openSignaturesPanel(), enabled: (c) => c.fileOpen && !c.busy },
       { sep: true },
-      { id: 'insert-pdf', label: 'Insert PDF…', run: () => insertPdfFile(), enabled: (c) => c.fileOpen && !c.busy },
+      { id: 'insert-pdf', label: 'Insert PDF…', shortcut: 'Ctrl+I', run: () => insertPdfFile(), enabled: (c) => c.fileOpen && !c.busy },
       { sep: true },
       {
         id: 'open-parent-folder', label: 'Open Parent Folder',
@@ -75,6 +76,8 @@ const MENUS = [
       { sep: true },
       { id: 'rotate-left', label: 'Rotate Page Left', shortcut: '[', run: () => rotateSelected(-90), enabled: (c) => c.fileOpen && !c.busy },
       { id: 'rotate-right', label: 'Rotate Page Right', shortcut: ']', run: () => rotateSelected(90), enabled: (c) => c.fileOpen && !c.busy },
+      { id: 'organize-pages', label: 'Organize Pages…', shortcut: 'Ctrl+Shift+O', run: () => openOrganizer(), enabled: (c) => c.fileOpen && !c.busy && appState.pages.length > 0 },
+      { id: 'move-pages', label: 'Move Pages…', shortcut: 'Ctrl+M', run: () => openMovePagesDialog(), enabled: (c) => c.fileOpen && !c.busy && appState.pages.length > 1 },
       {
         id: 'delete-pages', label: 'Delete Page', shortcut: 'Del',
         run: () => deleteSelectedPages(),

@@ -29,7 +29,8 @@ Functional specification of a desktop PDF editor, extracted from the current imp
 
 ## 3. Page manipulation
 
-- Reorder pages by dragging thumbnails.
+- Reorder pages by dragging thumbnails. Dragging one of several selected thumbnails moves every selected page together, in document order, to the drop point (pages 1–5, select 1–3, drop after 5 → 4, 5, 1, 2, 3); a multi-page drag shows an "N pages" badge.
+- Reorder without dragging: the Organize view (toolbar button, Edit → Organize Pages, Ctrl+Shift+O) shows every page in a grid (small / medium / large tiles) with the same selection as the sidebar, drag-and-drop inside the grid, and buttons to move the selection to the start, one place earlier or later, to the end, or before / after a page number, plus rotate and delete. Edit → Move Pages (Ctrl+M) and the thumbnail menu (Move to start / end / page…) do the same from the normal view, and Alt+Up / Alt+Down / Alt+Home / Alt+End move the selected pages from the keyboard. Each move is one undo step and keeps the moved pages selected.
 - Rotate a page (or selection) left/right in 90° increments; rotation is stored as an absolute value (0/90/180/270), not a delta, and is preserved from the source file's existing rotation on open/insert.
 - Insert blank pages (at a chosen position, via context menu).
 - Insert pages from another PDF file (merges pages from a second source document into the current one).
@@ -99,10 +100,10 @@ Functional specification of a desktop PDF editor, extracted from the current imp
 
 ## 8. Application chrome & info
 
-- Windows-style menu bar in the title bar: File (Open, Save, Save As, Insert PDF, Open Parent Folder, Copy File Path, Close File), Edit (Undo, Redo, Find, Rotate left/right, Delete page, Add signature) and Help (About). Items are enabled according to whether a file is open; hovering switches between open menus.
+- Windows-style menu bar in the title bar: File (Open, Save, Save As, Insert PDF (Ctrl+I), Open Parent Folder, Copy File Path, Close File), Edit (Undo, Redo, Find, Rotate left/right, Organize Pages, Move Pages, Delete page, Add signature) and Help (About). Items are enabled according to whether a file is open; hovering switches between open menus.
 - Custom "About" dialog showing app name, version, description, author, license, and copyright.
 - Custom title bar with the app name, the open file's name (with an unsaved-changes marker), the display-mode control, and minimize / maximize / close buttons; drag it to move the window, double-click to maximize.
-- Right-click context menus for page/thumbnail actions (rotate, insert blank page, duplicate, delete, etc.).
+- Right-click context menus for page/thumbnail actions (rotate, insert blank page, duplicate, delete, move to start / end / page, etc.).
 
 ## 9. Keyboard shortcuts
 

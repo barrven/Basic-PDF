@@ -1,7 +1,9 @@
 import { appState, dispatch } from './state.js'
 import { openFile, save, saveAs, closeFile, printDocument } from './pdf-engine.js'
 import { exitPlacementMode, isPlacing } from './signature.js'
-import { deleteSelectedPages, rotateSelected } from './toolbar.js'
+import { deleteSelectedPages, rotateSelected, insertPdfFile } from './toolbar.js'
+import { moveSelectedBy, moveSelectedToStart, moveSelectedToEnd } from './page-order.js'
+import { isOrganizerOpen, openOrganizer, closeOrganizer, openMovePagesDialog, closeMovePagesDialog, isMovePagesDialogOpen } from './organizer.js'
 import { textSelectionIsActive, textSelectionIsNonCollapsed, selectAllTextInActiveLayer } from './preview.js'
 import { openFindBar, closeFindBar, isFindBarOpen } from './search.js'
 import { closeThemePopover, isThemePopoverOpen } from './theme.js'
@@ -48,7 +50,7 @@ function modalIsOpen() {
   const m = document.getElementById('modal-backdrop')
   const e = document.getElementById('error-modal-backdrop')
   return (m && !m.hidden) || (e && !e.hidden) || isAboutModalOpen() || isShortcutsModalOpen() || isFeedbackModalOpen() ||
-    isPasswordPromptOpen() || isSignaturesPanelOpen()
+    isPasswordPromptOpen() || isSignaturesPanelOpen() || isMovePagesDialogOpen()
 }
 
 async function onKeyDown(e) {
@@ -95,6 +97,32 @@ async function onKeyDown(e) {
     if (modalIsOpen()) return
     if (appState.filePath) await closeFile()
     else await window.nativeAPI.closeWindow()
+    return
+  }
+  if (mod && !e.shiftKey && (e.key === 'i' || e.key === 'I')) {
+    e.preventDefault()
+    if (appState.filePath && !modalIsOpen()) await insertPdfFile()
+    return
+  }
+  if (mod && e.shiftKey && (e.key === 'o' || e.key === 'O')) {
+    e.preventDefault()
+    if (modalIsOpen()) return
+    if (isOrganizerOpen()) closeOrganizer()
+    else openOrganizer()
+    return
+  }
+  if (mod && !e.shiftKey && (e.key === 'm' || e.key === 'M')) {
+    e.preventDefault()
+    if (appState.filePath && !modalIsOpen()) openMovePagesDialog()
+    return
+  }
+  // Alt+arrows move the selected pages (one place, or to the start / end).
+  if (e.altKey && !mod && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+    e.preventDefault()
+    if (!appState.filePath || modalIsOpen()) return
+    if (e.key === 'Home') moveSelectedToStart()
+    else if (e.key === 'End') moveSelectedToEnd()
+    else moveSelectedBy(e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1)
     return
   }
   if (mod && !e.shiftKey && (e.key === 'p' || e.key === 'P')) {
@@ -161,6 +189,10 @@ async function onKeyDown(e) {
       closeAboutModal()
       return
     }
+    if (isMovePagesDialogOpen()) {
+      closeMovePagesDialog()
+      return
+    }
     if (getActiveTool()) {
       setTool(null)
       return
@@ -175,6 +207,10 @@ async function onKeyDown(e) {
     }
     if (appState.selectedAnnotation) {
       dispatch({ type: 'SET_SELECTED_ANNOTATION', id: null })
+      return
+    }
+    if (isOrganizerOpen() && !modalIsOpen()) {
+      closeOrganizer()
       return
     }
     if (modalIsOpen()) {
@@ -194,7 +230,8 @@ async function onKeyDown(e) {
     pane.scrollBy({ top: dir * pane.clientHeight * 0.9, behavior: 'auto' })
     return
   }
-  if (e.key === 'ArrowUp') {
+  // In the organizer grid, Left / Right step through pages like Up / Down.
+  if (e.key === 'ArrowUp' || (e.key === 'ArrowLeft' && isOrganizerOpen())) {
     if (appState.focusedPage > 0) {
       e.preventDefault()
       const next = appState.focusedPage - 1
@@ -203,7 +240,7 @@ async function onKeyDown(e) {
     }
     return
   }
-  if (e.key === 'ArrowDown') {
+  if (e.key === 'ArrowDown' || (e.key === 'ArrowRight' && isOrganizerOpen())) {
     if (appState.focusedPage < appState.pages.length - 1) {
       e.preventDefault()
       const next = appState.focusedPage + 1

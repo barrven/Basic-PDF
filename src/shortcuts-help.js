@@ -6,6 +6,7 @@ const GROUPS = [
       ['Save', 'Ctrl+S'],
       ['Save As', 'Ctrl+Shift+S'],
       ['Print', 'Ctrl+P'],
+      ['Insert PDF', 'Ctrl+I'],
       ['Close file (or the window if none is open)', 'Ctrl+W'],
     ],
   },
@@ -24,10 +25,14 @@ const GROUPS = [
     title: 'Pages and view',
     items: [
       ['Rotate page left / right', '[ / ]'],
+      ['Organize pages (grid view)', 'Ctrl+Shift+O'],
+      ['Move pages to a page number', 'Ctrl+M'],
+      ['Move selected pages earlier / later', 'Alt+Up / Alt+Down'],
+      ['Move selected pages to start / end', 'Alt+Home / Alt+End'],
       ['Previous / next page', 'Up / Down'],
       ['Scroll one screen', 'Page Up / Page Down'],
       ['Zoom in / out', 'Ctrl+Mouse wheel'],
-      ['Close find, popovers, cancel placement', 'Esc'],
+      ['Close find, popovers, organizer, cancel placement', 'Esc'],
     ],
   },
 ]
