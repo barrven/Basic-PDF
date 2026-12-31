@@ -25,6 +25,7 @@ const GROUPS = [
     title: 'Pages and view',
     items: [
       ['Rotate page left / right', '[ / ]'],
+      ['Show / hide the sidebar', 'Ctrl+B'],
       ['Organize pages (grid view)', 'Ctrl+Shift+O'],
       ['Move pages to a page number', 'Ctrl+M'],
       ['Move selected pages earlier / later', 'Alt+Up / Alt+Down'],

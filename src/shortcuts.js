@@ -2,6 +2,7 @@ import { appState, dispatch } from './state.js'
 import { openFile, save, saveAs, closeFile, printDocument } from './pdf-engine.js'
 import { exitPlacementMode, isPlacing } from './signature.js'
 import { deleteSelectedPages, rotateSelected, insertPdfFile } from './toolbar.js'
+import { toggleSidebar } from './sidebar.js'
 import { moveSelectedBy, moveSelectedToStart, moveSelectedToEnd } from './page-order.js'
 import { isOrganizerOpen, openOrganizer, closeOrganizer, openMovePagesDialog, closeMovePagesDialog, isMovePagesDialogOpen } from './organizer.js'
 import { textSelectionIsActive, textSelectionIsNonCollapsed, selectAllTextInActiveLayer } from './preview.js'
@@ -109,6 +110,12 @@ async function onKeyDown(e) {
     if (modalIsOpen()) return
     if (isOrganizerOpen()) closeOrganizer()
     else openOrganizer()
+    return
+  }
+  if (mod && !e.shiftKey && !e.altKey && (e.key === 'b' || e.key === 'B')) {
+    e.preventDefault()
+    // The Organize view covers the sidebar, so a toggle there would go unseen.
+    if (!modalIsOpen() && !isOrganizerOpen()) toggleSidebar()
     return
   }
   if (mod && !e.shiftKey && (e.key === 'm' || e.key === 'M')) {

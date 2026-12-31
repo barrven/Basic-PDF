@@ -444,6 +444,11 @@ button:disabled {
   flex-shrink: 0;
 }
 
+#sidebar[hidden],
+#resize-handle[hidden] {
+  display: none;
+}
+
 #sidebar-tabs {
   position: sticky;
   top: 0;

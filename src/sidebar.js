@@ -6,9 +6,12 @@ import { openMovePagesDialog } from './organizer.js'
 const SIDEBAR_MIN = 160
 const SIDEBAR_MAX = 360
 const SIDEBAR_DEFAULT = 220
+const COLLAPSED_KEY = 'sidebarCollapsed'
 
 let dragIndices = null // pages carried by the current drag, in document order
 let rightClickIndex = null
+let collapsed = false
+let thumbsBuiltCollapsed = false // tile size could not be measured; rebuild on expand
 
 export function initSidebar() {
   const sidebar = document.getElementById('sidebar')
@@ -20,6 +23,8 @@ export function initSidebar() {
   sidebar.style.width = width + 'px'
 
   initResize(handle, sidebar)
+  collapsed = localStorage.getItem(COLLAPSED_KEY) === '1'
+  applyCollapsed()
 
   const list = document.getElementById('thumbnail-list')
   list.addEventListener('click', onThumbClick)
@@ -29,6 +34,36 @@ export function initSidebar() {
   list.addEventListener('drop', onDrop)
   list.addEventListener('dragend', onDragEnd)
   list.addEventListener('contextmenu', onContextMenu)
+}
+
+export function isSidebarCollapsed() {
+  return collapsed
+}
+
+export function setSidebarCollapsed(next) {
+  if (next === collapsed) return
+  collapsed = next
+  localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0')
+  applyCollapsed()
+  if (!collapsed) {
+    if (thumbsBuiltCollapsed) renderThumbnails().catch((e) => console.error(e))
+    scrollFocusedIntoView()
+  }
+  window.dispatchEvent(new CustomEvent('sidebar-resized'))
+}
+
+export function toggleSidebar() {
+  setSidebarCollapsed(!collapsed)
+}
+
+function applyCollapsed() {
+  document.getElementById('sidebar').hidden = collapsed
+  document.getElementById('resize-handle').hidden = collapsed
+  const btn = document.querySelector('#toolbar [data-action="toggle-sidebar"]')
+  if (!btn) return
+  btn.classList.toggle('active', !collapsed)
+  btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true')
+  btn.title = (collapsed ? 'Show' : 'Hide') + ' the sidebar (Ctrl+B)'
 }
 
 function initResize(handle, sidebar) {
@@ -102,6 +137,7 @@ export async function renderThumbnails() {
   if (thumbObserver) thumbObserver.disconnect()
   list.innerHTML = ''
   thumbJobs = []
+  thumbsBuiltCollapsed = collapsed
   const canvasMax = Math.max(40, sidebar.clientWidth - 16 - 8)
   let seq = 0
 
@@ -351,6 +387,7 @@ function applyContextChoice(choice, idx) {
 }
 
 export function scrollFocusedIntoView() {
+  if (collapsed) return
   if (document.getElementById('thumbnail-list')?.hidden) return // outline view is showing
   const el = document.querySelector(
     `#thumbnail-list .thumbnail-item[data-index="${appState.focusedPage}"]`

@@ -25,6 +25,7 @@ Functional specification of a desktop PDF editor, extracted from the current imp
 - Thumbnail sidebar showing all pages; clicking a thumbnail scrolls the main preview to that page.
 - Keyboard/page navigation: next/previous page, page-up/page-down scroll by roughly one viewport.
 - Sidebar with two views: page thumbnails, and an outline. The outline uses the PDF's own bookmarks when present, otherwise headings detected from text size; clicking an entry jumps to its page, entries collapse, and the current section follows scrolling.
+- The sidebar can be collapsed and brought back (Sidebar toolbar button, Ctrl+B). In fit-to-width mode the pages grow into the space, keeping the reading position. The collapsed state is remembered between launches.
 - A "focused page" concept — the page nearest the top of the viewport drives thumbnail highlighting and single-page context (e.g. rotate-current-page).
 
 ## 3. Page manipulation
@@ -108,7 +109,7 @@ Functional specification of a desktop PDF editor, extracted from the current imp
 ## 9. Keyboard shortcuts
 
 A full shortcut set for power-user workflows, at minimum:
-Open, Save, Save As, Undo, Redo, Find, Highlight-selection, Rotate left/right, Select-all (context-sensitive), Delete selection, Previous/Next page, Page-up/Page-down scroll, Zoom in/out via modifier+wheel, Escape to back out of the current mode in a defined priority order (find bar → annotate popover/selection → theme/about popovers → active markup tool / placement / deselect).
+Open, Save, Save As, Undo, Redo, Find, Highlight-selection, Rotate left/right, Select-all (context-sensitive), Delete selection, Previous/Next page, Page-up/Page-down scroll, Zoom in/out via modifier+wheel, Show/hide sidebar, Escape to back out of the current mode in a defined priority order (find bar → annotate popover/selection → theme/about popovers → active markup tool / placement / deselect).
 
 ## 10. Safety & data integrity
 
