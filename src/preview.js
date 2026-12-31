@@ -105,6 +105,7 @@ export function initPreview() {
   })
   window.addEventListener('sidebar-resized', () => {
     if (appState.zoom === null && appState.filePath) {
+      pendingScrollAnchor = captureTopAnchor()
       renderPreview()
     }
   })
@@ -171,6 +172,26 @@ function captureZoomAnchor(e) {
     cursorYInPane: Math.min(96, paneRect.height * 0.2),
     cursorXInPane: paneRect.width / 2,
   }
+}
+
+// Keeps the content at the top edge of the pane in place. Pages have fixed pixel
+// sizes until the stack is rebuilt, so this still works just after the pane's width changed.
+function captureTopAnchor() {
+  const pane = document.getElementById('preview-pane')
+  const paneTop = pane.getBoundingClientRect().top
+  for (const view of pageViews) {
+    const r = view.el.getBoundingClientRect()
+    if (r.bottom <= paneTop) continue
+    const above = Math.max(0, paneTop - r.top)
+    return {
+      pageIndex: view.index,
+      pageYRatio: r.height > 0 ? above / r.height : 0,
+      pageXRatio: 0.5,
+      cursorYInPane: Math.max(0, r.top - paneTop),
+      cursorXInPane: pane.clientWidth / 2,
+    }
+  }
+  return null
 }
 
 function restoreScrollAnchor(anchor) {

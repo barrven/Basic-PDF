@@ -18,6 +18,7 @@ A lightweight desktop PDF editor built with Tauri (Rust + the system WebView) â€
 - **Recognize text on scanned pages** (Edit â†’ Recognize Text (OCR)): image-only pages become selectable and searchable, and the recognized text is saved into the PDF. Runs entirely on your computer (English)
 - Find in document (Ctrl/Cmd+F) with match count, next/previous, and on-page highlights
 - **Outline view** in the sidebar (switch from Pages): the PDF's bookmarks, or headings detected from text size
+- **Collapsible sidebar**: hide it with the Sidebar button or Ctrl/Cmd+B for more reading room; the choice is remembered
 - Reorder pages by dragging thumbnails
 - Rotate, insert, duplicate, and delete pages
 - Insert blank pages (thumbnail context menu) or pages from other PDFs
@@ -72,6 +73,7 @@ CI runs both suites (`.github/workflows/test.yml`) and a security audit (`.githu
 | `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` | Redo |
 | `Ctrl/Cmd+F` | Find in document |
 | `Ctrl/Cmd+H` | Highlight the selected text |
+| `Ctrl/Cmd+B` | Show / hide the sidebar |
 | `[` / `]` | Rotate page left / right |
 | `Ctrl/Cmd+A` | Select all text on the current page if a text selection is active; otherwise select all pages |
 | `Delete` / `Backspace` | Delete the selected redaction, signature, or pages (ignored while a text selection is active) |

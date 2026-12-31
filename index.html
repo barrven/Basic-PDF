@@ -65,6 +65,42 @@
           </div>
         </div>
       </div>
+      <div id="organizer" hidden role="region" aria-label="Organize pages">
+        <div class="organizer-bar">
+          <h2>Organize pages</h2>
+          <span id="organizer-status" aria-live="polite"></span>
+          <div class="organizer-actions">
+            <button type="button" data-org-action="start" title="Move the selected pages to the start (Alt+Home)">⇤ Start</button>
+            <button type="button" data-org-action="earlier" title="Move the selected pages one place earlier (Alt+Up)">← Earlier</button>
+            <button type="button" data-org-action="later" title="Move the selected pages one place later (Alt+Down)">Later →</button>
+            <button type="button" data-org-action="end" title="Move the selected pages to the end (Alt+End)">End ⇥</button>
+            <form id="organizer-move-form" class="organizer-move" autocomplete="off">
+              <label for="organizer-move-where">Move</label>
+              <select id="organizer-move-where" aria-label="Before or after">
+                <option value="before">before</option>
+                <option value="after" selected>after</option>
+              </select>
+              <label for="organizer-move-page">page</label>
+              <input id="organizer-move-page" type="number" min="1" step="1" inputmode="numeric" />
+              <button type="submit" title="Move the selected pages there">Move</button>
+            </form>
+            <span class="organizer-sep" aria-hidden="true"></span>
+            <button type="button" data-org-action="rotate-left" title="Rotate left ([)">⟲</button>
+            <button type="button" data-org-action="rotate-right" title="Rotate right (])">⟳</button>
+            <button type="button" data-org-action="delete" title="Delete the selected pages (Delete)">Delete</button>
+          </div>
+          <label class="organizer-size">Size
+            <select id="organizer-size">
+              <option value="small">Small</option>
+              <option value="medium">Medium</option>
+              <option value="large">Large</option>
+            </select>
+          </label>
+          <button type="button" class="btn-primary" data-org-action="done" title="Back to the document (Esc)">Done</button>
+        </div>
+        <p class="organizer-hint">Click to select, Ctrl+click or Shift+click for more. Drag the selection to a new place, or use the buttons above. Double-click a page to open it.</p>
+        <div id="organizer-grid"></div>
+      </div>
       <div id="loading-overlay" hidden role="status" aria-live="polite">
         <div class="loading-spinner" aria-hidden="true"></div>
         <p>Loading document…</p>
@@ -254,6 +290,31 @@
           </div>
         </div>
       </div>
+    </div>
+    <div id="move-pages-modal-backdrop" hidden>
+      <form id="move-pages-modal" role="dialog" aria-modal="true" aria-labelledby="move-pages-title" autocomplete="off">
+        <div class="modal-header">
+          <h2 id="move-pages-title">Move pages</h2>
+          <button type="button" class="modal-close" data-action="close-move-pages" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body identity-form-body">
+          <p id="move-pages-what"></p>
+          <div class="move-pages-row">
+            <select id="move-pages-where" aria-label="Where to move them">
+              <option value="before">Before page</option>
+              <option value="after" selected>After page</option>
+              <option value="start">To the start</option>
+              <option value="end">To the end</option>
+            </select>
+            <input id="move-pages-number" type="number" min="1" step="1" inputmode="numeric" aria-label="Page number" />
+          </div>
+          <div class="modal-row">
+            <div class="modal-spacer"></div>
+            <button type="button" class="btn-secondary" data-action="close-move-pages">Cancel</button>
+            <button type="submit" class="btn-primary">Move</button>
+          </div>
+        </div>
+      </form>
     </div>
     <div id="error-modal-backdrop" hidden>
       <div id="error-modal">
